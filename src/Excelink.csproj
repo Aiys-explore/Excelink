@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
+    <RootNamespace>Excelink.Word</RootNamespace>
+    <AssemblyName>Excelink</AssemblyName>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Deterministic>true</Deterministic>
+    <Optimize>true</Optimize>
+    <DebugSymbols>false</DebugSymbols>
+    <DebugType>none</DebugType>
+    <LangVersion>latest</LangVersion>
+    <OutputPath>bin\</OutputPath>
+    <IntermediateOutputPath>obj\</IntermediateOutputPath>
+    <ComVisible>true</ComVisible>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Xml" />
+    <Reference Include="System.Xml.Linq" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.Runtime.Serialization" />
+    <Reference Include="Microsoft.CSharp" />
+    <Reference Include="Extensibility">
+      <HintPath>$(ExtensibilityPath)</HintPath>
+      <EmbedInteropTypes>true</EmbedInteropTypes>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Office">
+      <HintPath>$(OfficePath)</HintPath>
+      <EmbedInteropTypes>true</EmbedInteropTypes>
+      <Private>false</Private>
+
+    </Reference>
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="ComContracts.cs" />
+    <Compile Include="Connect.cs" />
+    <Compile Include="LinkMetadata.cs" />
+    <Compile Include="SavedWorkbook.cs" />
+    <Compile Include="MappingWorkbook.cs" />
+    <Compile Include="FieldWorkflow.cs" />
+    <Compile Include="WriteBack.cs" />
+    <Compile Include="ExcelWordLinkService.cs" />
+    <Compile Include="TaskPaneControl.cs" />
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+</Project>

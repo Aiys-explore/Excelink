@@ -1,0 +1,10 @@
+* text=auto
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.ps1.in text eol=crlf
+*.cs text eol=crlf
+*.xlsx binary
+*.docx binary
+*.gif binary
+*.png binary
+*.pdf binary

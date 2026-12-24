@@ -1,0 +1,8 @@
+/dist/
+/src/bin/
+/src/obj/
+.vs/
+*.user
+~$*
+*.backup-*.xlsx
+*.candidate-*.xlsx
