@@ -4,9 +4,9 @@
 
 财报审阅到第三轮，正文里的审计费已经改成 128,000，表格和底稿却还停在 120,000。Excelink 把数字和来源放在 Word 右侧，让你看清每一处引用，再决定改报告、回写底稿，还是从底稿更新全文。
 
-当前源码版本为 **1.1.0**。已发布的 Windows 安装包仍以 [Releases](https://github.com/Aiys-explore/Excelink/releases) 为准。
+[下载 Excelink 1.1.0 Windows 安装包](https://github.com/Aiys-explore/Excelink/releases/download/v1.1.0/Excelink-v1.1.0-Windows.zip)
 
-[安装与使用指南](docs/Excelink-Guide.pdf) · [版本与校验值](https://github.com/Aiys-explore/Excelink/releases)
+[使用指南 PDF](docs/Excelink-Guide.pdf) · [使用指南 DOCX](docs/Excelink-Guide.docx) · [SHA256 校验文件](https://github.com/Aiys-explore/Excelink/releases/download/v1.1.0/SHA256SUMS.txt)
 
 ![Excelink 在 Word 中的功能区、正文标记与字段窗格](docs/images/word-ribbon.png)
 
@@ -15,7 +15,7 @@
 1. 将安装包完整解压到本地文件夹。保存并关闭 Word，运行 **Check.bat**，看到 `CHECK OK` 后运行 **Install.bat**。核对信息并输入 `Y`。从 1.0.0 升级时，使用 1.1.0 安装包再次运行 **Install.bat** 即可覆盖注册。
 2. 复制 [examples](examples) 文件夹，保持三个文件在一起。打开副本里的 **财报.docx**，在 **Excelink** 选项卡点击 **监测字段**。确认后，4 处标记会转换成 Word 内容控件。
 3. 点击 **批量导入映射**，选择 **字段映射.xlsx**。核对来源是 **财报底稿.xlsx**。同名标记只需一条映射，正文和表格的 `{{AUDIT}}` 都会读到 120000。
-4. 在底稿副本将 **费用明细!B4** 改为 128000，保存并关闭 Excel。在 Word 点击 **更新全文档**，检查两处审计费。要显示为 128,000，选中任一处 **AUDIT**，选择 **Number**、0 位小数和千分位符，应用格式后保存文档。同名字段会一起更新。
+4. 在底稿副本将 **费用明细!B4** 改为 128000，保存并关闭 Excel。在 Word 点击 **更新全文档**，检查两处审计费。要显示为 128,000，选中任一处 **AUDIT**，选择 **Number**、0 位小数和千分位符，点击 **应用格式到同名字段** 后保存文档。同名字段会一起更新。
 
 ![更新后的两处审计费和保持不变的其他费用](docs/images/updated.png)
 
@@ -67,7 +67,7 @@ AUDIT,费用明细,B4,true
 
 [![点击观看 Excelink 的完整竖屏演示](docs/images/preview.gif)](https://github.com/Aiys-explore/Excelink/releases/download/v1.0.0/Excelink-demo.mp4)
 
-[下载 75 秒竖屏 MP4](https://github.com/Aiys-explore/Excelink/releases/download/v1.0.0/Excelink-demo.mp4) · 视频和截图使用虚构数据，界面局部经过裁切和脱敏。演示录制于 1.0.0，1.1.0 的窗格增加了筛选、回写列和同名字段格式。
+[下载 75 秒竖屏 MP4](https://github.com/Aiys-explore/Excelink/releases/download/v1.0.0/Excelink-demo.mp4) · 视频和截图使用虚构数据，界面局部经过裁切和脱敏。视频录制于 1.0.0。本页静态截图和安装包内的使用指南取自 1.1.0。
 
 ## 环境与限制
 
