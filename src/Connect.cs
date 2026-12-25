@@ -77,6 +77,14 @@ namespace Excelink.Word
             SchedulePane();
         }
 
+        internal bool TryBeginWork()
+        {
+            if (_busy) return false;
+            _busy = true;
+            return true;
+        }
+        internal void EndWork() { _busy = false; }
+
         public void ShowTaskPane(object control)
         {
             try { EnsureTaskPane(true); }
@@ -90,8 +98,7 @@ namespace Excelink.Word
 
         private void Run(Func<string> action)
         {
-            if (_busy) return;
-            _busy=true;
+            if (!TryBeginWork()) return;
             try
             {
                 EnsureTaskPane(true);
@@ -100,7 +107,7 @@ namespace Excelink.Word
                 SetStatus(result);
             }
             catch (Exception error) { ShowError(error); }
-            finally { _busy=false; }
+            finally { EndWork(); }
         }
         private void DropPane()
         {
@@ -129,6 +136,7 @@ namespace Excelink.Word
                 _taskPaneControl = _taskPane.ContentControl as TaskPaneControl;
                 if (_taskPaneControl == null) throw new InvalidOperationException("无法初始化 Excelink面板。");
                 _taskPaneControl.CurrentService = _service;
+                _taskPaneControl.Host = this;
                 _taskPane.Visible = true;
             }
             if (requested) _taskPane.Visible = true;

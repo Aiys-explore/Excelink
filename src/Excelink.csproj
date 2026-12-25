@@ -34,13 +34,17 @@
       <HintPath>$(OfficePath)</HintPath>
       <EmbedInteropTypes>true</EmbedInteropTypes>
       <Private>false</Private>
-
     </Reference>
   </ItemGroup>
   <ItemGroup>
     <Compile Include="ComContracts.cs" />
     <Compile Include="Connect.cs" />
     <Compile Include="LinkMetadata.cs" />
+    <Compile Include="FieldSyntax.cs" />
+    <Compile Include="ExcelDates.cs" />
+    <Compile Include="MappingModels.cs" />
+    <Compile Include="CsvMapping.cs" />
+    <Compile Include="MappingImport.cs" />
     <Compile Include="SavedWorkbook.cs" />
     <Compile Include="MappingWorkbook.cs" />
     <Compile Include="FieldWorkflow.cs" />
