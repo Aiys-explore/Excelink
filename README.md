@@ -95,7 +95,7 @@ AUDIT,费用明细,B4,true
 
 ## 从源码构建
 
-**1.1.0 是当前使用、回归测试和开发的正式基准。** [程序标签 v1.1.0](https://github.com/Aiys-explore/Excelink/commit/4cbc6c1cbaf79ac02396e691f096ca6bdb945dd0) 固定在合并提交 `4cbc6c1`。指南和演示在发布后更新。要同时取得该版源码和新版文档，请使用 [发布说明中的完整快照](https://github.com/Aiys-explore/Excelink/releases/tag/v1.1.0)。GitHub 自动生成的 Source code 压缩包仍附带打标签时的旧版文档。
+**1.1.0 是当前使用、回归测试和开发的正式基准。** [标签 v1.1.0](https://github.com/Aiys-explore/Excelink/tree/v1.1.0) 对应提交 `b9556e1`。[发布页](https://github.com/Aiys-explore/Excelink/releases/tag/v1.1.0) 的 Source code（ZIP 或 tar.gz）包含源码、1.1.0 版使用指南、截图和动图。完整演示视频可从发布页单独下载。
 
 安装 Visual Studio Build Tools 的 MSBuild 和 .NET Framework 4.8 开发工具，准备 Office 与 Extensibility 互操作程序集。用 Windows PowerShell 在源码根目录运行以下命令。非默认安装位置可通过参数指定。
 
