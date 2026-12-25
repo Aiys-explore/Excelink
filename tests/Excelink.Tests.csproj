@@ -14,6 +14,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\src\LinkMetadata.cs" Link="Product\LinkMetadata.cs" />
+    <Compile Include="..\src\UpdateFeed.cs" Link="Product\UpdateFeed.cs" />
     <Compile Include="..\src\DevSession.cs" Link="Product\DevSession.cs" />
     <Compile Include="..\src\FieldSyntax.cs" Link="Product\FieldSyntax.cs" />
     <Compile Include="..\src\ExcelDates.cs" Link="Product\ExcelDates.cs" />

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <ExcelinkVersion Condition="'$(ExcelinkVersion)' == ''">1.2.0</ExcelinkVersion>
+    <OutputType>WinExe</OutputType>
+    <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
+    <ExcelinkChannel Condition="'$(ExcelinkChannel)' == ''">Dev</ExcelinkChannel>
+    <AssemblyName>ExcelinkDev.Update</AssemblyName>
+    <AssemblyName Condition="'$(ExcelinkChannel)' == 'Release'">Excelink.Update</AssemblyName>
+    <DefineConstants>UPDATE_TOOL</DefineConstants>
+    <DefineConstants Condition="'$(ExcelinkChannel)' == 'Release'">UPDATE_TOOL;EXCELINK_RELEASE</DefineConstants>
+    <Prefer32Bit>false</Prefer32Bit>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <LangVersion>latest</LangVersion>
+    <Optimize>true</Optimize>
+    <Deterministic>true</Deterministic>
+    <OutputPath>bin\$(ExcelinkChannel)\</OutputPath>
+    <IntermediateOutputPath>obj\Updater\$(ExcelinkChannel)\</IntermediateOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Xml" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.Runtime.Serialization" />
+    <Compile Include="ComContracts.cs" />
+    <Compile Include="UpdateFeed.cs" />
+    <Compile Include="UpdateClient.cs" />
+    <Compile Include="UpdateDialog.cs" />
+    <Compile Include="Updater.cs" />
+  </ItemGroup>
+  <Import Project="Version.targets" />
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+</Project>

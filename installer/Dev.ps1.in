@@ -159,9 +159,16 @@ function Invoke-DevSetup {
     if([IO.File]::Exists($dll) -and (Get-WordFileDigest $dll) -ne '@HASH@'){throw 'DEV 安装目录有不同的同名文件。'}
     $rows=@(Get-DevState)
     $installed=Get-InstalledDev $rows
+    # Online updates keep the launcher and its verified package as the base.
+    $online=$false
+    if($installed -and $installed -ne $dll){
+        $parent=[IO.Path]::GetDirectoryName($installed)
+        $online=[IO.File]::Exists((Join-Path $parent 'previous.txt')) -and [IO.File]::Exists($dll)
+    }
     Write-Host "Excelink DEV @VERSION@  $view  $Mode"
     if($Mode -eq 'Check'){
         if($installed -eq $dll){Write-Host 'DEV MATCH'}
+        elseif($online){Write-Host "DEV ONLINE  $installed"}
         elseif($installed){Write-Host "已安装其他开发版。$installed"}
         else{Write-Host 'DEV 未安装。'}
         Write-Host 'DEV CHECK OK'
@@ -169,13 +176,14 @@ function Invoke-DevSetup {
     }
     if($Mode -eq 'Start'){
         Assert-DevActive -Expected $false
-        if($installed -ne $dll){throw '请先运行本包的 Install-Dev.bat。'}
+        if(!$online -and $installed -ne $dll){throw '请先运行本包的 Install-Dev.bat。'}
         Start-DevWord
         return
     }
     $remove=$Mode -eq 'Uninstall'
     if($remove -and !$installed){Write-Host 'DEV 未安装。';return}
-    if($remove -and $installed -ne $dll){throw '请使用当前开发版安装包卸载。'}
+    if($remove -and !$online -and $installed -ne $dll){throw '请使用当前开发版安装包卸载。'}
+    if(!$remove -and $online){throw '已在线升级，请在版本更新中回退，勿用旧安装包覆盖。'}
     if(!$remove -and $installed -eq $dll){Write-Host 'DEV MATCH';return}
     Assert-DevActive -Expected $false
     if($installed){

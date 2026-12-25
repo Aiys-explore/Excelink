@@ -12,7 +12,7 @@ foreach($name in 'Check','Install','Start','Uninstall'){
 }
 $files=@(Get-ChildItem -LiteralPath $Package -Recurse -File)
 $code=@($files | Where-Object Extension -In '.ps1','.bat','.dll','.exe')
-if($code.Count -ne 6){throw 'Unexpected executables in DEV package'}
+if($code.Count -ne 7 -or ![IO.File]::Exists((Join-Path $Package 'ExcelinkDev.Update.exe'))){throw 'Unexpected executables in DEV package'}
 foreach($name in '财报.docx','字段映射.xlsx','财报底稿.xlsx'){
     if(!(Test-Path -LiteralPath (Join-Path $Package "examples\$name") -PathType Leaf)){throw "Missing example: $name"}
 }
@@ -33,6 +33,9 @@ if (!$setup.Contains('Local\ExcelinkDev.Ready.$processId') -or $wait -lt 0 -or
 }
 $assembly=[Reflection.Assembly]::Load($bytes)
 if (!$assembly.GetType('Excelink.Word.DevPane')){throw 'Missing DEV pane isolation'}
+$updater=[Reflection.AssemblyName]::GetAssemblyName((Join-Path $Package 'ExcelinkDev.Update.exe'))
+if($updater.Name -cne 'ExcelinkDev.Update' -or $updater.Version -ne $assembly.GetName().Version){throw 'DEV updater identity mismatch'}
+if($assembly.GetType('Excelink.Word.Updater')){throw 'The updater must not run inside Word'}
 if($assembly.GetName().Name -cne 'ExcelinkDev'){throw 'Wrong assembly'}
 foreach($class in 'Connect','TaskPaneControl'){
     $type=$assembly.GetType("Excelink.Word.$class",$true)

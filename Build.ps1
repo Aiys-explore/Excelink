@@ -1,4 +1,4 @@
-param(
+﻿param(
     [ValidateSet('Dev','Release')][string]$Channel='Dev',
     [string]$MSBuild,
     [string]$OfficePath,
@@ -34,6 +34,8 @@ $options=@('/nologo','/t:Rebuild','/v:minimal',"/p:ExcelinkChannel=$Channel","/p
 if ($FrameworkPathOverride){$options+="/p:FrameworkPathOverride=$FrameworkPathOverride"}
 & $MSBuild src\Excelink.csproj @options
 if ($LASTEXITCODE -ne 0){throw 'Build failed'}
+& $MSBuild src\Updater.csproj @options
+if ($LASTEXITCODE -ne 0){throw 'Updater build failed'}
 $dev = $Channel -eq 'Dev'
 $name = if($dev){'ExcelinkDev'}else{'Excelink'}
 $dll="src\bin\$Channel\$name.dll"
@@ -53,6 +55,7 @@ $zip=Join-Path $folder "$name-v$Version-Windows.zip"
 if(Test-Path -LiteralPath $folder){throw "Build already exists. Preserve or move $folder first."}
 New-Item -Type Directory "$dir\bin" -Force | Out-Null
 Copy-Item $dll "$dir\bin"
+Copy-Item "src\bin\$Channel\$name.Update.exe" $dir
 $common=Get-Content installer\Common.ps1 -Encoding UTF8 -Raw
 if($dev){
     $script=Get-Content installer\Dev.ps1.in -Encoding UTF8 -Raw
@@ -71,8 +74,10 @@ if($dev){
 $final=$script.Replace('@COMMON@',$common).Replace('@HASH@',$hash).Replace('@SHORT@',$short).Replace('@VERSION@',$Version).Replace('@ASSEMBLYVERSION@',$assemblyVersion)
 [IO.File]::WriteAllText("$dir\$name.ps1",$final,[Text.UTF8Encoding]::new($true))
 Copy-Item examples $dir -Recurse
-Copy-Item LICENSE $dir
+Copy-Item LICENSE,docs\Updates.md $dir
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [IO.Compression.ZipFile]::CreateFromDirectory($dir,$zip,[IO.Compression.CompressionLevel]::Optimal,$true)
+$digest=(Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+[IO.File]::WriteAllText("$folder\SHA256SUMS.txt","$digest  $([IO.Path]::GetFileName($zip))" + [Environment]::NewLine,[Text.Encoding]::ASCII)
 Write-Host "$name.dll  SHA256  $hash"
 Write-Host "Package  $zip"

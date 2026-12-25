@@ -8,7 +8,7 @@
     <AssemblyName>ExcelinkDev</AssemblyName>
     <AssemblyName Condition="'$(ExcelinkChannel)' == 'Release'">Excelink</AssemblyName>
     <DefineConstants Condition="'$(ExcelinkChannel)' == 'Release'">$(DefineConstants);EXCELINK_RELEASE</DefineConstants>
-    <ExcelinkVersion Condition="'$(ExcelinkVersion)' == ''">1.1.0</ExcelinkVersion>
+    <ExcelinkVersion Condition="'$(ExcelinkVersion)' == ''">1.2.0</ExcelinkVersion>
     <PlatformTarget>AnyCPU</PlatformTarget>
     <Deterministic>true</Deterministic>
     <Optimize>true</Optimize>
@@ -22,6 +22,7 @@
   <ItemGroup>
     <Reference Include="System" />
     <Reference Include="System.Core" />
+    <Reference Include="System.Net.Http" />
     <Reference Include="System.Drawing" />
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Xml" />
@@ -44,6 +45,9 @@
     <Compile Include="ComContracts.cs" />
     <Compile Include="DevSession.cs" />
     <Compile Include="DevPane.cs" />
+    <Compile Include="UpdateFeed.cs" />
+    <Compile Include="UpdateClient.cs" />
+    <Compile Include="UpdateDialog.cs" />
     <Compile Include="Connect.cs" />
     <Compile Include="LinkMetadata.cs" />
     <Compile Include="FieldSyntax.cs" />
@@ -59,24 +63,6 @@
     <Compile Include="ExcelWordLinkService.cs" />
     <Compile Include="TaskPaneControl.cs" />
   </ItemGroup>
-  <Target Name="GenerateExcelinkVersion" BeforeTargets="CoreCompile">
-    <Error Condition="'$(ExcelinkChannel)' != 'Dev' and '$(ExcelinkChannel)' != 'Release'" Text="Unknown build channel" />
-    <ItemGroup>
-      <AssemblyAttribute Include="System.Reflection.AssemblyVersionAttribute">
-        <_Parameter1>$(ExcelinkVersion).0</_Parameter1>
-      </AssemblyAttribute>
-      <AssemblyAttribute Include="System.Reflection.AssemblyFileVersionAttribute">
-        <_Parameter1>$(ExcelinkVersion).0</_Parameter1>
-      </AssemblyAttribute>
-      <AssemblyAttribute Include="System.Reflection.AssemblyInformationalVersionAttribute">
-        <_Parameter1>$(ExcelinkVersion)</_Parameter1>
-      </AssemblyAttribute>
-    </ItemGroup>
-    <WriteCodeFragment Language="C#" AssemblyAttributes="@(AssemblyAttribute)"
-                       OutputFile="$(IntermediateOutputPath)Excelink.Version.g.cs">
-      <Output TaskParameter="OutputFile" ItemName="Compile" />
-      <Output TaskParameter="OutputFile" ItemName="FileWrites" />
-    </WriteCodeFragment>
-  </Target>
+  <Import Project="Version.targets" />
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

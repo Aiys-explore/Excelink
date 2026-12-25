@@ -139,7 +139,7 @@ namespace Excelink.Word
             applyFormat.Click += delegate { Execute(ApplySelectedFormat, true); };
             _links.SelectedIndexChanged += delegate { LoadSelectedFormat(); };
 
-            layout.Controls.Add(title, 0, 0);
+            layout.Controls.Add(UpdateDialog.Header(title), 0, 0);
             layout.Controls.Add(_workbookPath, 0, 1);
             layout.Controls.Add(selectExcel, 0, 2);
             layout.Controls.Add(insert, 0, 3);
