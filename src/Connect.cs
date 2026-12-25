@@ -196,13 +196,14 @@ namespace Excelink.Word
             MessageBox.Show(error.Message, ComIdentity.Title, MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
 
-        private const string RibbonXml = @"<?xml version=""1.0"" encoding=""UTF-8""?>
-<customUI xmlns=""http://schemas.microsoft.com/office/2009/07/customui"">
-  <ribbon>
-    <tabs>
-      <tab id=""ExcelinkExcelWordTab"" label=""Excelink""><group id=""ExcelinkExcelWordGroup"" label=""字段管理""><button id=""ExcelinkShowPane"" label=""打开联动面板"" size=""large"" imageMso=""FileOpen"" onAction=""ShowTaskPane""/><button id=""ExcelinkSelectExcel"" label=""设置 Excel 来源"" size=""large"" imageMso=""FileOpen"" onAction=""SelectSource""/><button id=""ExcelinkLinkCell"" label=""监测字段"" imageMso=""TableInsert"" onAction=""ScanFields""/><button id=""ExcelinkImportMap"" label=""批量导入映射"" imageMso=""FileOpen"" onAction=""LoadMapping""/><button id=""ExcelinkRefreshAll"" label=""更新全文档"" imageMso=""RefreshAll"" onAction=""RefreshAllExcelLinks""/></group></tab>
-    </tabs>
-  </ribbon>
-</customUI>";
+        // Keep the embedded XML identical in LF source archives and CRLF checkouts.
+        private const string RibbonXml = @"<?xml version=""1.0"" encoding=""UTF-8""?>" + "\n" +
+            @"<customUI xmlns=""http://schemas.microsoft.com/office/2009/07/customui"">" + "\n" +
+            @"  <ribbon>" + "\n" +
+            @"    <tabs>" + "\n" +
+            @"      <tab id=""ExcelinkExcelWordTab"" label=""Excelink""><group id=""ExcelinkExcelWordGroup"" label=""字段管理""><button id=""ExcelinkShowPane"" label=""打开联动面板"" size=""large"" imageMso=""FileOpen"" onAction=""ShowTaskPane""/><button id=""ExcelinkSelectExcel"" label=""设置 Excel 来源"" size=""large"" imageMso=""FileOpen"" onAction=""SelectSource""/><button id=""ExcelinkLinkCell"" label=""监测字段"" imageMso=""TableInsert"" onAction=""ScanFields""/><button id=""ExcelinkImportMap"" label=""批量导入映射"" imageMso=""FileOpen"" onAction=""LoadMapping""/><button id=""ExcelinkRefreshAll"" label=""更新全文档"" imageMso=""RefreshAll"" onAction=""RefreshAllExcelLinks""/></group></tab>" + "\n" +
+            @"    </tabs>" + "\n" +
+            @"  </ribbon>" + "\n" +
+            @"</customUI>";
     }
 }
