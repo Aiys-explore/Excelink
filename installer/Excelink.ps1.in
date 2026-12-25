@@ -166,6 +166,7 @@ function Invoke-WordSetup {
         if((Get-WordFileDigest $item) -ne $hashes[$n]){throw "目标目录存在不同版本的同名文件，已停止。 $item"}
     }
     if($Mode -eq 'Check'){
+        Test-WordClosed
         if($complete -and $delta.Count -eq 0){Write-Host "MATCH  已安装的 DLL 与当前用户注册均匹配 v$version。"}
         elseif(Test-ExcelinkPresent $before $wanted){Write-Host '已检测到 Excelink 注册，可运行 Install.bat 升级到当前安装包。'}
         Write-Host 'CHECK OK  此检查未写入文件或注册表。'

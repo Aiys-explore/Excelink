@@ -217,7 +217,7 @@ namespace Excelink.Word
                     try {
                         var raw=source.Read(m);
                         m.Baseline=m.Writable?Stamp(raw):"";
-                        l.CurrentValue=FormatValue(raw,m);
+                        l.CurrentValue=source.Display(raw,m);
                     }
                     catch(Exception ex){throw new InvalidDataException(m.FieldId+" · "+m.SheetName+"!"+m.Address+" "+ex.Message);}
                 }
@@ -300,7 +300,7 @@ namespace Excelink.Word
                 foreach(var l in matched){
                     dynamic control=ControlFor(l);
                     SaveMetadata(doc,l.Metadata);
-                    if((string)control.Range.Text!=l.CurrentValue)control.Range.Text=l.CurrentValue;
+                    SetControlText(control,l.CurrentValue);
                 }
                 StorePath(path);
             }finally{undo.EndCustomRecord();}
@@ -328,7 +328,7 @@ namespace Excelink.Word
             if(rows.Count>1&&!Confirm("仅更新 Word 中的 "+m.FieldId+" 共 "+rows.Count+" 处？\n新值 "+input+"\n不会写入 Excel。"))return "已取消。";
             dynamic undo=_wordApplication.UndoRecord;
             undo.StartCustomRecord("更新 Word 字段");
-            try{foreach(var l in rows){dynamic cc=ControlFor(l);cc.Range.Text=FormatValue(raw,l.Metadata);}}
+            try{foreach(var l in rows){dynamic cc=ControlFor(l);SetControlText(cc,FormatValue(raw,l.Metadata));}}
             finally {undo.EndCustomRecord();}
             return "已更新 Word "+rows.Count+" 处。Excel 未改动。下次全文刷新将采用底稿值。";
         }

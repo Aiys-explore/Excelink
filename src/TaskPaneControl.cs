@@ -31,7 +31,6 @@ namespace Excelink.Word
         private readonly CheckBox _zeroAsDash;
         private readonly CheckBox _negativeParentheses;
         private List<ExcelLinkInfo> _linkItems = new List<ExcelLinkInfo>();
-        private string _diagnostics = "";
 
         public TaskPaneControl()
         {
@@ -179,10 +178,6 @@ namespace Excelink.Word
                 return;
             }
             _status.Text = message;
-            if (CurrentService != null && !string.IsNullOrEmpty(CurrentService.LastRefreshDiagnostics))
-                _diagnostics = CurrentService.LastRefreshDiagnostics;
-            else if (!string.IsNullOrEmpty(message) && message.IndexOf('\n') >= 0)
-                _diagnostics = message;
         }
 
         internal void RefreshLinks()
@@ -303,8 +298,6 @@ namespace Excelink.Word
         private void ShowDiagnostics()
         {
             string text = _status.Text ?? "";
-            if (!string.IsNullOrEmpty(_diagnostics) && text.IndexOf(_diagnostics, StringComparison.Ordinal) < 0)
-                text = text + Environment.NewLine + Environment.NewLine + _diagnostics;
             var broken = _linkItems.Where(x => x.Broken).Select(x => x.Error).Where(x => !string.IsNullOrEmpty(x)).ToList();
             if (broken.Count > 0)
                 text = text + Environment.NewLine + Environment.NewLine + "损坏链接：" + Environment.NewLine + string.Join(Environment.NewLine, broken);

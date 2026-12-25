@@ -44,15 +44,15 @@ namespace Excelink.Word
             return result;
         }
 
-        internal bool IsDateStyle(string styleIndex)
+        internal bool TryDateFormat(string styleIndex, out string format)
         {
             int index;
             if (!int.TryParse(styleIndex, NumberStyles.Integer, CultureInfo.InvariantCulture, out index))
                 index = 0;
             int numFmt = index >= 0 && index < _xfNumFmt.Count ? _xfNumFmt[index] : 0;
-            string custom;
-            _custom.TryGetValue(numFmt, out custom);
-            return ExcelDates.IsDateFormat(numFmt, custom);
+            if (!_custom.TryGetValue(numFmt, out format))
+                format = ExcelDates.BuiltInFormat(numFmt);
+            return ExcelDates.IsDateFormat(numFmt, format);
         }
     }
 
@@ -78,6 +78,84 @@ namespace Excelink.Word
         {
             if (date1904) serial += 1462.0;
             return DateTime.FromOADate(serial);
+        }
+
+        internal static string BuiltInFormat(int id)
+        {
+            switch (id)
+            {
+                case 14: return CultureInfo.CurrentCulture.DateTimeFormat.ShortDatePattern;
+                case 15: return "d-mmm-yy";
+                case 16: return "d-mmm";
+                case 17: return "mmm-yy";
+                case 18: return "h:mm AM/PM";
+                case 19: return "h:mm:ss AM/PM";
+                case 20: return "h:mm";
+                case 21: return "h:mm:ss";
+                case 22: return CultureInfo.CurrentCulture.DateTimeFormat.ShortDatePattern + " h:mm";
+                case 45: return "mm:ss";
+                default: return null;
+            }
+        }
+
+        // Translate common Excel tokens, including quoted literals and escaped separators.
+        // Excel uses m for both months and minutes. .NET uses M and m respectively.
+        internal static string Format(DateTime value, string code)
+        {
+            if (string.IsNullOrEmpty(code) || code.Length > 255) return Format(value);
+            var pattern = new StringBuilder();
+            bool clock12 = code.IndexOf("AM/PM", StringComparison.OrdinalIgnoreCase) >= 0;
+            char last = '\0';
+            for (int i = 0; i < code.Length; i++)
+            {
+                char c = char.ToLowerInvariant(code[i]);
+                if (c == ';') break;
+                if (c == '"')
+                {
+                    int end = code.IndexOf('"', i + 1);
+                    if (end < 0) return Format(value);
+                    pattern.Append(code, i, end - i + 1);
+                    i = end;
+                }
+                else if (c == '\\' && i + 1 < code.Length)
+                    pattern.Append('\\').Append(code[++i]);
+                else if (c == '[')
+                {
+                    int end = code.IndexOf(']', i + 1);
+                    if (end < 0 || code[i + 1] != '$') return Format(value);
+                    i = end;
+                }
+                else if (c == 'a' && code.IndexOf("AM/PM", i, StringComparison.OrdinalIgnoreCase) == i)
+                {
+                    pattern.Append("tt");
+                    i += 4;
+                }
+                else if ("ymdhs".IndexOf(c) >= 0)
+                {
+                    int start = i;
+                    while (i + 1 < code.Length && char.ToLowerInvariant(code[i + 1]) == c) i++;
+                    int count = i - start + 1;
+                    if (count > 4) return Format(value);
+                    char token = c;
+                    if (c == 'm')
+                    {
+                        int next = i + 1;
+                        while (next < code.Length && ": ".IndexOf(code[next]) >= 0) next++;
+                        bool minutes = last == 'h' || (next < code.Length && char.ToLowerInvariant(code[next]) == 's');
+                        token = minutes ? 'm' : 'M';
+                    }
+                    if (c == 'h' && !clock12) token = 'H';
+                    pattern.Append(token, count);
+                    last = c;
+                }
+                else if (" /-.:,年月日时分秒".IndexOf(c) >= 0)
+                    pattern.Append('\\').Append(c);
+                else return Format(value);
+            }
+            if (last == '\0') return Format(value);
+            if (pattern.Length == 1) pattern.Insert(0, '%');
+            try { return value.ToString(pattern.ToString(), CultureInfo.CurrentCulture); }
+            catch (FormatException) { return Format(value); }
         }
 
         internal static string Format(DateTime value)

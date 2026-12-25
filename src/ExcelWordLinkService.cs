@@ -22,11 +22,31 @@ namespace Excelink.Word
                 throw new InvalidOperationException("请先打开可编辑的 Word 文档。");
             return _wordApplication.ActiveDocument;
         }
-        internal string LastRefreshDiagnostics { get; private set; }
 
         internal ExcelWordLinkService(dynamic wordApplication)
         {
             _wordApplication = wordApplication;
+        }
+
+        // Word returns the instructional placeholder as Range.Text, including on PDF export.
+        static string ControlText(dynamic control)
+        {
+            return control.ShowingPlaceholderText ? "" :
+                Convert.ToString(control.Range.Text, CultureInfo.CurrentCulture).Trim('\r', '\a');
+        }
+
+        static void SetControlText(dynamic control, string value)
+        {
+            if (string.IsNullOrEmpty(value))
+            {
+                // An empty placeholder resets Word's default prompt. Use a single space instead.
+                if (!control.ShowingPlaceholderText || (string)control.Range.Text != " ")
+                    // Both optional Word object arguments require VT_DISPATCH, even when null.
+                    control.SetPlaceholderText(new DispatchWrapper(null), new DispatchWrapper(null), " ");
+                if (!control.ShowingPlaceholderText) control.Range.Text = "";
+            }
+            else if (ControlText(control) != value)
+                control.Range.Text = value;
         }
 
         internal List<ExcelLinkInfo> GetDocumentLinks()
@@ -42,7 +62,7 @@ namespace Excelink.Word
                 try
                 {
                     control = GetWordItem(controls, i);
-                    try { current = Convert.ToString(control.Range.Text, CultureInfo.CurrentCulture).Trim('\r', '\a'); }
+                    try { current = ControlText(control); }
                     catch { }
                     ExcelLinkMetadata metadata = ReadMetadata(document, control);
                     if (metadata == null)
@@ -117,11 +137,11 @@ namespace Excelink.Word
                             metadata.ZeroAsDash = zeroAsDash;
                             metadata.NegativeParentheses = negativeParentheses;
                             object raw = source.Read(metadata);
-                            string text = FormatValue(raw, metadata);
+                            string text = source.Display(raw, metadata);
                             if (metadata.Writable) metadata.Baseline = Stamp(raw);
                             SaveMetadata(document, metadata);
                             dynamic control = ControlFor(item);
-                            control.Range.Text = text;
+                            SetControlText(control, text);
                         }
                     }
                 }
@@ -144,7 +164,7 @@ namespace Excelink.Word
         private sealed class Source : IDisposable
         {
             private readonly SavedWorkbook saved;
-            private dynamic app, book;
+            private dynamic app, books, book;
             internal Source(string path, IEnumerable<ExcelLinkMetadata> links)
             {
                 if (!File.Exists(path)) throw new FileNotFoundException("底稿无法访问，原值已保留。", path);
@@ -161,10 +181,18 @@ namespace Excelink.Word
                     app.AutomationSecurity = 3;
                     app.DisplayAlerts = false;
                     app.EnableEvents = false;
-                    book = app.Workbooks.Open(path, UpdateLinks: 0, ReadOnly: true, AddToMru: false, IgnoreReadOnlyRecommended: true, Notify: false);
+                    books = app.Workbooks;
+                    book = books.Open(path, UpdateLinks: 0, ReadOnly: true, AddToMru: false, IgnoreReadOnlyRecommended: true, Notify: false);
                 }
                 catch { Dispose(); throw; }
             }
+            internal string Display(object raw, ExcelLinkMetadata metadata)
+            {
+                if (raw is DateTime && saved != null)
+                    return ExcelDates.Format((DateTime)raw, saved.DateFormat(metadata));
+                return FormatValue(raw, metadata);
+            }
+
             internal object Read(ExcelLinkMetadata metadata)
             {
                 if (saved != null) return saved.Read(metadata);
@@ -179,7 +207,7 @@ namespace Excelink.Word
                     {
                         string format = Convert.ToString(cell.NumberFormat, CultureInfo.InvariantCulture);
                         if (ExcelDates.IsDateFormat(0, format))
-                            return ExcelDates.FromSerial((double)raw, false);
+                            return ExcelDates.Format(ExcelDates.FromSerial((double)raw, (bool)book.Date1904), format);
                     }
                     return raw;
                 }
@@ -188,8 +216,9 @@ namespace Excelink.Word
             public void Dispose()
             {
                 if ((object)book != null) { try { book.Close(false); } catch {} ReleaseCom((object)book); book=null; }
+                ReleaseCom((object)books);
+                books = null;
                 if ((object)app != null) { try { app.Quit(); } catch {} ReleaseCom((object)app); app=null; }
-                ReleaseExcelCom();
             }
         }
 
@@ -219,14 +248,14 @@ namespace Excelink.Word
                                 try
                                 {
                                     object raw = source.Read(m);
-                                    string value = FormatValue(raw, m);
+                                    string value = source.Display(raw, m);
                                     dynamic control = GetWordItem(document.ContentControls, link.ControlIndex);
                                     string tag = (string)control.Tag;
                                     if (tag != TagPrefix + m.LinkId && "LEGACY|" + tag != m.LinkId)
                                         throw new InvalidOperationException("控件位置已改变，请重新载入。");
                                     if ((string)control.Title != "Excelink | " + m.FieldId)
                                         control.Title = "Excelink | " + m.FieldId;
-                                    if (link.CurrentValue != value) control.Range.Text = value;
+                                    SetControlText(control, value);
                                     if (m.Writable && m.Baseline != Stamp(raw)) { m.Baseline = Stamp(raw); SaveMetadata(document, m); }
                                     updated++;
                                 }
@@ -238,9 +267,9 @@ namespace Excelink.Word
                 }
             }
             finally { undo.EndCustomRecord(); }
-            LastRefreshDiagnostics = string.Join(Environment.NewLine, errors);
+            string diagnostics = string.Join(Environment.NewLine, errors);
             return "更新完成。已更新 " + updated + " 个字段，跳过 " + (links.Count-updated) + " 个字段。" +
-                (errors.Count == 0 ? "" : Environment.NewLine + LastRefreshDiagnostics);
+                (errors.Count == 0 ? "" : Environment.NewLine + diagnostics);
         }
 
         internal string SelectMappingFileAndLoad()
@@ -338,15 +367,7 @@ namespace Excelink.Word
             }
 
             if (value is string && (metadata.FormatKind=="Text" || metadata.FormatKind=="Auto")) return (string)value;
-            if (value is DateTime)
-            {
-                if (metadata != null && string.Equals(metadata.FormatKind, "Text", StringComparison.OrdinalIgnoreCase))
-                    return ExcelDates.Format((DateTime)value);
-                if (metadata == null || string.IsNullOrWhiteSpace(metadata.FormatKind) ||
-                    string.Equals(metadata.FormatKind, "Auto", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(metadata.FormatKind, "Text", StringComparison.OrdinalIgnoreCase))
-                    return ExcelDates.Format((DateTime)value);
-            }
+            if (value is DateTime) return ExcelDates.Format((DateTime)value);
             double number;
             if (TryGetDouble(value, out number))
             {
@@ -430,13 +451,6 @@ namespace Excelink.Word
             catch
             {
             }
-        }
-
-        static void ReleaseExcelCom()
-        {
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-            GC.Collect();
         }
     }
 }

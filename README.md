@@ -59,7 +59,7 @@ AUDIT,费用明细,B4,true
 
 回写前保存并关闭底稿。核对路径、输入格和新旧值后确认。程序先在候选副本上验证，替换时保留同目录的 `.backup-*.xlsx`。回写失败会尽量删除候选文件。回写后再点 **更新全文档**。请按底稿的保密要求管理备份。
 
-空单元格会显示为空，不会因为 Excel 省略空格子而中断导入。公式没有缓存结果、地址无效或工作表不存在时，仍会跳过并保留 Word 原值。带日期格式的单元格会显示为日期，而不是序列号。
+空单元格在 Word、窗格和导出的 PDF 中均留空，Excel 省略空格子也能正常导入。公式没有缓存结果、地址无效或工作表不存在时，仍会跳过并保留 Word 原值。日期按底稿的常用日期和时间格式显示，例如 `yyyy/mm/dd` 或 `yyyy年m月d日`。内置短日期和月份名称受本机区域设置影响。未支持的复杂格式回退到标准日期或时间，无法完全复现 Excel 的区域和条件格式。
 
 ## 演示视频
 
@@ -74,7 +74,7 @@ AUDIT,费用明细,B4,true
 - 回写限本机固定磁盘上的普通 `.xlsx`。`.xlsm`、公式、受保护或合并单元格、原值已变更、含数据连接、只读文件，以及 OneDrive 等同步盘或重解析路径会阻止写入。跨电脑迁移时重新检查来源路径和回写权限。
 - 监测字段只扫描主文档正文和表格，不包括页眉页脚、文本框与脚注。
 - BAT 调用可审阅的 PowerShell 脚本，仅为当前用户注册 COM 类，程序放在 `%LOCALAPPDATA%\Excelink`。安装包不带 EXE 安装器或 Microsoft DLL。脚本与插件未签名，受管理设备请先由 IT 审核。若提示策略或签名限制，保留安全设置并联系 IT。
-- 安装后再次运行 **Check.bat** 查看 `MATCH`。要回退，关闭 Word，用**当前版本**安装包运行 **Restore.bat**，确认后恢复该次安装前的注册值。若 Word 曾把加载项的 `LoadBehavior` 改成 `2`，仍可用同一安装包回退。程序文件和文档保留。从 1.0.0 升级到 1.1.0 后，Restore 回到升级前的 1.0.0 注册；若要回到更早状态，再使用 1.0.0 安装包的 Restore。
+- 运行 **Check.bat** 前请先保存并退出 Word（包括后台实例）。检查通过后再安装，安装后可再次检查 `MATCH`。要回退，关闭 Word，用**当前版本**安装包运行 **Restore.bat**，确认后恢复该次安装前的注册值。若 Word 曾把加载项的 `LoadBehavior` 改成 `2`，仍可用同一安装包回退。程序文件和文档保留。从 1.0.0 升级到 1.1.0 后，Restore 回到升级前的 1.0.0 注册；若要回到更早状态，再使用 1.0.0 安装包的 Restore。
 
 ## 从源码构建
 
@@ -86,7 +86,9 @@ AUDIT,费用明细,B4,true
 .\Build.ps1 -OfficePath 'D:\Interop\office.dll' -ExtensibilityPath 'D:\Interop\extensibility.dll'
 ```
 
-两条命令任选其一。脚本编译 [C# 源码](src)，嵌入所需的互操作类型，将 DLL 的 SHA-256 写入[安装脚本模板](installer/Excelink.ps1.in)，生成 `dist/Excelink-v1.1.0-Windows.zip`。再次构建前请移走原有 dist 目录。要安装请使用 Releases 的 Windows ZIP，GitHub 自动生成的源码 ZIP 不包含编译好的插件。
+默认版本来自 `src/Excelink.csproj` 的 `ExcelinkVersion`。可在上述命令后加 `-Version 1.1.7` 指定版本。脚本会校验 DLL 的程序集、文件和产品版本，再生成对应版本的安装脚本与 ZIP。
+
+脚本编译 [C# 源码](src)，嵌入所需的互操作类型，将 DLL 的 SHA-256 写入[安装脚本模板](installer/Excelink.ps1.in)，默认生成 `dist/Excelink-v1.1.0-Windows.zip`。再次构建前请移走原有 dist 目录。要安装请使用 Releases 的 Windows ZIP，GitHub 自动生成的源码 ZIP 不包含编译好的插件。
 
 无 Word/Excel COM 的单元测试：
 

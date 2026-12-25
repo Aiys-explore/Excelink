@@ -142,7 +142,7 @@ namespace Excelink.Word
                 if((object)wb!=null){try{wb.Close(false);}catch{}ReleaseCom((object)wb);}
                 ReleaseCom((object)books);
                 if((object)app!=null){try{app.Quit();}catch{}ReleaseCom((object)app);}
-                ReleaseExcelCom();
+                // All owned RCWs are released above. Never drain Word-wide finalizers on its UI thread.
             }
         }
     }

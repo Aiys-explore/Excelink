@@ -3,11 +3,15 @@ param(
     [string]$OfficePath,
     [string]$ExtensibilityPath = "${env:ProgramFiles(x86)}\Common Files\Microsoft Shared\MSEnv\PublicAssemblies\extensibility.dll",
     [string]$FrameworkPathOverride,
-    [string]$Version = "1.1.0"
+    [string]$Version
 )
 $ErrorActionPreference='Stop'
 Set-Location -LiteralPath $PSScriptRoot
-if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Version must look like 1.1.0: $Version" }
+if (!$PSBoundParameters.ContainsKey('Version')) {
+    $project = [xml](Get-Content -Raw src\Excelink.csproj)
+    $Version = $project.Project.PropertyGroup.ExcelinkVersion.InnerText
+}
+if ($Version -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z') { throw "Version must look like 1.1.0: $Version" }
 $assemblyVersion = "$Version.0"
 if (!$MSBuild) {
     $vswhere="${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
@@ -25,11 +29,16 @@ if (!$OfficePath) {
 foreach($f in @($MSBuild,$OfficePath,$ExtensibilityPath)){
     if(!$f -or !(Test-Path -LiteralPath $f -PathType Leaf)){throw "Build dependency missing: $f"}
 }
-$options=@('/nologo','/t:Rebuild','/v:minimal',"/p:OfficePath=$OfficePath","/p:ExtensibilityPath=$ExtensibilityPath")
+$options=@('/nologo','/t:Rebuild','/v:minimal',"/p:ExcelinkVersion=$Version","/p:OfficePath=$OfficePath","/p:ExtensibilityPath=$ExtensibilityPath")
 if ($FrameworkPathOverride){$options+="/p:FrameworkPathOverride=$FrameworkPathOverride"}
 & $MSBuild src\Excelink.csproj @options
 if ($LASTEXITCODE -ne 0){throw 'Build failed'}
 $dll='src\bin\Excelink.dll'
+$file = Get-Item -LiteralPath $dll
+if ([Reflection.AssemblyName]::GetAssemblyName($file.FullName).Version.ToString() -ne $assemblyVersion -or
+    $file.VersionInfo.FileVersion -ne $assemblyVersion -or $file.VersionInfo.ProductVersion -ne $Version) {
+    throw "Built DLL version does not match package version $Version"
+}
 $hash=(Get-FileHash $dll -Algorithm SHA256).Hash
 $dir="dist\Excelink"
 $zip=Join-Path $PSScriptRoot "dist\Excelink-v$Version-Windows.zip"

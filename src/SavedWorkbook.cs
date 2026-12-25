@@ -14,6 +14,15 @@ namespace Excelink.Word
     {
         readonly Dictionary<string, object> values = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
         readonly Dictionary<string, string> failures = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        // Keep the format separate so baseline comparisons still use the typed value.
+        readonly Dictionary<string, string> dateFormats = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        internal string DateFormat(ExcelLinkMetadata m)
+        {
+            string code;
+            return dateFormats.TryGetValue(Key(m.SheetName, m.Address), out code) ? code : null;
+        }
+
         readonly HashSet<string> formulas = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         internal bool Formula(ExcelLinkMetadata m) { return formulas.Contains(Key(m.SheetName, m.Address)); }
         static string Key(string sheet, string cell)
@@ -155,10 +164,19 @@ namespace Excelink.Word
                                 else if (type == null || type == "n")
                                 {
                                     double number = double.Parse(raw, NumberStyles.Float, CultureInfo.InvariantCulture);
-                                    values[key] = styles.IsDateStyle((string)cell.Attribute("s")) ? (object)ExcelDates.FromSerial(number, styles.Date1904) : number;
+                                    string format;
+                                    if (styles.TryDateFormat((string)cell.Attribute("s"), out format))
+                                    {
+                                        values[key] = ExcelDates.FromSerial(number, styles.Date1904);
+                                        dateFormats[key] = format;
+                                    }
+                                    else values[key] = number;
                                 }
                                 else if (type == "d")
                                 {
+                                    string format;
+                                    if (styles.TryDateFormat((string)cell.Attribute("s"), out format))
+                                        dateFormats[key] = format;
                                     DateTime parsed;
                                     values[key] = DateTime.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out parsed) ? (object)parsed : raw;
                                 }

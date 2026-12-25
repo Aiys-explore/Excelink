@@ -5,6 +5,7 @@
     <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
     <RootNamespace>Excelink.Word</RootNamespace>
     <AssemblyName>Excelink</AssemblyName>
+    <ExcelinkVersion Condition="'$(ExcelinkVersion)' == ''">1.1.0</ExcelinkVersion>
     <PlatformTarget>AnyCPU</PlatformTarget>
     <Deterministic>true</Deterministic>
     <Optimize>true</Optimize>
@@ -52,5 +53,23 @@
     <Compile Include="ExcelWordLinkService.cs" />
     <Compile Include="TaskPaneControl.cs" />
   </ItemGroup>
+  <Target Name="GenerateExcelinkVersion" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <AssemblyAttribute Include="System.Reflection.AssemblyVersionAttribute">
+        <_Parameter1>$(ExcelinkVersion).0</_Parameter1>
+      </AssemblyAttribute>
+      <AssemblyAttribute Include="System.Reflection.AssemblyFileVersionAttribute">
+        <_Parameter1>$(ExcelinkVersion).0</_Parameter1>
+      </AssemblyAttribute>
+      <AssemblyAttribute Include="System.Reflection.AssemblyInformationalVersionAttribute">
+        <_Parameter1>$(ExcelinkVersion)</_Parameter1>
+      </AssemblyAttribute>
+    </ItemGroup>
+    <WriteCodeFragment Language="C#" AssemblyAttributes="@(AssemblyAttribute)"
+                       OutputFile="$(IntermediateOutputPath)Excelink.Version.g.cs">
+      <Output TaskParameter="OutputFile" ItemName="Compile" />
+      <Output TaskParameter="OutputFile" ItemName="FileWrites" />
+    </WriteCodeFragment>
+  </Target>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>
