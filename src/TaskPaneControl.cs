@@ -66,11 +66,17 @@ namespace Excelink.Word
 
             var title = new Label
             {
-                Text = "Excelink · Excel 来源路径",
+                Text = ComIdentity.Title + " · Excel 来源路径",
                 Dock = DockStyle.Fill,
                 Font = new Font(SystemFonts.DefaultFont, FontStyle.Bold),
                 TextAlign = ContentAlignment.MiddleLeft
             };
+#if !EXCELINK_RELEASE
+            title.Text = "Excelink DEV   /   仅测试副本";
+            title.BackColor = Color.FromArgb(14, 77, 93);
+            title.ForeColor = Color.White;
+            title.Padding = new Padding(6, 0, 0, 0);
+#endif
             _workbookPath = new TextBox
             {
                 Dock = DockStyle.Fill,
@@ -332,7 +338,7 @@ namespace Excelink.Word
             catch (Exception error)
             {
                 SetStatus(error.Message);
-                MessageBox.Show(error.Message, "Excelink", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(error.Message, ComIdentity.Title, MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
             finally
             {

@@ -11,7 +11,7 @@ namespace Excelink.Word
 {
     internal sealed partial class ExcelWordLinkService
     {
-        const string DefaultBook="EXCELINK_DEFAULT_SOURCE";
+        const string DefaultBook=ComIdentity.Prefix + "_DEFAULT_SOURCE";
         const string LocalFile="@doc/";
         const string FieldPattern=FieldSyntax.Pattern;
         static readonly StringComparer CI=FieldSyntax.Comparer;
@@ -30,7 +30,7 @@ namespace Excelink.Word
             return !string.IsNullOrEmpty(dir)&&CI.Equals(dir,Path.GetDirectoryName(s)) ? LocalFile+Path.GetFileName(s) : s;
         }
         static MappingDocument ReadXlsx(string file) { return MappingImport.ReadXlsx(file); }
-        internal Func<string,bool> Confirm = message => MessageBox.Show(message,"Excelink · 请确认",
+        internal Func<string,bool> Confirm = message => MessageBox.Show(message,ComIdentity.Title + " · 请确认",
             MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
 
         dynamic Editable()
@@ -57,6 +57,7 @@ namespace Excelink.Word
         static string CheckPath(string path)
         {
             if(string.IsNullOrWhiteSpace(path)) throw new InvalidDataException("请先设置 Excel 来源，或在映射文件中指定底稿。");
+            DevSession.RequireFile(path);
             string full=Path.GetFullPath(path);
             if(full.StartsWith(@"\\") || !new[]{".xlsx",".xlsm",".xls"}.Contains(Path.GetExtension(full),CI))
                 throw new InvalidDataException("请使用本地 Excel 文件。");
@@ -67,6 +68,10 @@ namespace Excelink.Word
         {
             using(var dlg=new OpenFileDialog{Title="选择已保存的 Excel 来源",Filter="Excel 工作簿|*.xlsx;*.xlsm;*.xls"})
             {
+#if !EXCELINK_RELEASE
+                dlg.InitialDirectory = (string)CurrentDocument().Path;
+                dlg.RestoreDirectory = true;
+#endif
                 if(dlg.ShowDialog()!=DialogResult.OK) return "已取消。";
                 return SetSource(dlg.FileName);
             }
@@ -228,6 +233,7 @@ namespace Excelink.Word
             dynamic doc=Editable();
             var links=GetDocumentLinks().Where(x=>!x.Broken).ToList();
             if(links.Count==0)throw new InvalidOperationException("请先在 Word 输入 {{字段名}} 并点击监测字段。");
+            DevSession.RequireFile(file);
             bool excel=FieldSyntax.IsMappingWorkbook(file);
             MappingDocument map=excel?ReadXlsx(file):CI.Equals(Path.GetExtension(file),".csv")?ReadCsv(file):ReadMapping(file);
             if(excel && map.fields.Count==0)return "尚未填写映射。请在 Mapping 的 B、C 列填入工作表和单元格，保存后再导入。";

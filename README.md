@@ -1,5 +1,9 @@
 # Excelink
 
+> **开发与实机测试**　从 `develop` 构建默认得到 **Excelink DEV**。安装后用 `Start-Dev.bat` 新开测试 Word，在左侧 **Excelink DEV** 窗格操作测试副本。[双环境安装、测试与卸载](docs/Development.md)
+>
+> **日常使用**　请继续使用下方 v1.1.0 正式安装包。下面的使用指南与演示对应正式版。
+
 **在 Word 里写报告，让正文和表格引用同一格 Excel 数据。**
 
 财报审阅到第三轮，正文里的审计费已经改成 128,000，表格和底稿却还停在 120,000。Excelink 把数字和来源放在 Word 右侧，让你看清每一处引用，再决定改报告、回写底稿，还是从底稿更新全文。
@@ -95,7 +99,7 @@ AUDIT,费用明细,B4,true
 
 ## 从源码构建
 
-**[v1.1.0](https://github.com/Aiys-explore/Excelink/tree/v1.1.0) 是日常使用、回归测试和后续开发的正式基准。** [发布页](https://github.com/Aiys-explore/Excelink/releases/tag/v1.1.0) 的 Source code（ZIP 和 tar.gz）包含源码、使用指南、截图和演示动图。Windows 安装包和完整演示视频可在同一页面单独下载。
+**[v1.1.0](https://github.com/Aiys-explore/Excelink/tree/v1.1.0) 是冻结的正式基准。后续开发与实机测试使用 `develop` 分支的 DEV 包。** [发布页](https://github.com/Aiys-explore/Excelink/releases/tag/v1.1.0) 的 Source code（ZIP 和 tar.gz）包含源码、使用指南、截图和演示动图。Windows 安装包和完整演示视频可在同一页面单独下载。
 
 安装 Visual Studio Build Tools 的 MSBuild 和 .NET Framework 4.8 开发工具，准备 Office 与 Extensibility 互操作程序集。用 Windows PowerShell 在源码根目录运行以下命令。非默认安装位置可通过参数指定。
 
@@ -107,9 +111,9 @@ AUDIT,费用明细,B4,true
 
 默认版本来自 `src/Excelink.csproj` 的 `ExcelinkVersion`。可在上述命令后加 `-Version 1.1.0` 显式指定基准版本。脚本会校验 DLL 的程序集、文件和产品版本，再生成对应版本的安装脚本与 ZIP。
 
-脚本编译 [C# 源码](src)，嵌入所需的互操作类型，将 DLL 的 SHA-256 写入[安装脚本模板](installer/Excelink.ps1.in)，默认生成 `dist/Excelink-v1.1.0-Windows.zip`。再次构建前请移走原有 dist 目录。要安装请使用 Releases 的 Windows ZIP，GitHub 自动生成的源码 ZIP 不包含编译好的插件。
+默认输出 `dist/Dev/v<版本>-<摘要>/ExcelinkDev-v<版本>-Windows.zip`。同一构建再次打包会使用新的子目录。解压后依次运行 `Check-Dev.bat`、`Install-Dev.bat` 和 `Start-Dev.bat`。开发包不含正式版安装或回退入口。正式版发布构建须显式传入 `-Channel Release`，输出到 `dist/Release/`，不会更新 GitHub 或本机安装。
 
-v1.1.0 的 53 项单元测试可在不启动 Word 和 Excel 的情况下运行。
+单元测试可在不启动 Word 和 Excel 的情况下运行。
 
 ```powershell
 dotnet test tests\Excelink.Tests.csproj

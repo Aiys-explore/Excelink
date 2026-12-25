@@ -76,6 +76,7 @@ namespace Excelink.Word
             if(fresh.Metadata.ToStorage()!=m.ToStorage() || fresh.CurrentValue!=row.CurrentValue)
                 throw new InvalidOperationException("字段有变化，请刷新再编辑。");
             string path=m.WorkbookPath;
+            DevSession.RequireFile(path);
             CheckWritable(path);
             string version=Fingerprint(path);
             var snapshot=new SavedWorkbook(path,new[]{m});
@@ -97,6 +98,7 @@ namespace Excelink.Word
                 "\nExcel 原始值："+Stamp(old).Substring(1)+"\n将写入："+Stamp(raw).Substring(1)+
                 "\n\n确认后先验证候选副本，拒绝覆盖公式。替换源文件前保留备份。\n"+backup+"\n不会修改 Word。"))
                 return "已取消，Excel 未改动。";
+            DevSession.RequireFile(path);
             if(Fingerprint(path)!=version)throw new IOException("确认期间来源已变化，请刷新。");
             File.Copy(path,stage,false);
             try{
@@ -105,6 +107,7 @@ namespace Excelink.Word
                     WriteCandidateWithExcel(stage, m, raw);
                 object saved=new SavedWorkbook(stage,new[]{m}).Read(m);
                 if(Stamp(saved)!=Stamp(raw))throw new InvalidDataException("候选值的类型或精度变化，已停止。");
+                DevSession.RequireFile(path);
                 CheckWritable(path);
                 if(Fingerprint(path)!=version) throw new IOException("写入期间底稿有变化，请刷新。");
                 File.Replace(stage,path,backup,false);

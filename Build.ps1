@@ -1,4 +1,5 @@
 param(
+    [ValidateSet('Dev','Release')][string]$Channel='Dev',
     [string]$MSBuild,
     [string]$OfficePath,
     [string]$ExtensibilityPath = "${env:ProgramFiles(x86)}\Common Files\Microsoft Shared\MSEnv\PublicAssemblies\extensibility.dll",
@@ -29,31 +30,49 @@ if (!$OfficePath) {
 foreach($f in @($MSBuild,$OfficePath,$ExtensibilityPath)){
     if(!$f -or !(Test-Path -LiteralPath $f -PathType Leaf)){throw "Build dependency missing: $f"}
 }
-$options=@('/nologo','/t:Rebuild','/v:minimal',"/p:ExcelinkVersion=$Version","/p:OfficePath=$OfficePath","/p:ExtensibilityPath=$ExtensibilityPath")
+$options=@('/nologo','/t:Rebuild','/v:minimal',"/p:ExcelinkChannel=$Channel","/p:ExcelinkVersion=$Version","/p:OfficePath=$OfficePath","/p:ExtensibilityPath=$ExtensibilityPath")
 if ($FrameworkPathOverride){$options+="/p:FrameworkPathOverride=$FrameworkPathOverride"}
 & $MSBuild src\Excelink.csproj @options
 if ($LASTEXITCODE -ne 0){throw 'Build failed'}
-$dll='src\bin\Excelink.dll'
+$dev = $Channel -eq 'Dev'
+$name = if($dev){'ExcelinkDev'}else{'Excelink'}
+$dll="src\bin\$Channel\$name.dll"
 $file = Get-Item -LiteralPath $dll
 if ([Reflection.AssemblyName]::GetAssemblyName($file.FullName).Version.ToString() -ne $assemblyVersion -or
     $file.VersionInfo.FileVersion -ne $assemblyVersion -or $file.VersionInfo.ProductVersion -ne $Version) {
     throw "Built DLL version does not match package version $Version"
 }
-$hash=(Get-FileHash $dll -Algorithm SHA256).Hash
-$dir="dist\Excelink"
-$zip=Join-Path $PSScriptRoot "dist\Excelink-v$Version-Windows.zip"
-if (Test-Path $dir){throw 'Move previous dist/Excelink to a safe location first.'}
-if (Test-Path $zip){throw "Move previous $zip to a safe location first."}
+$algorithm=[Security.Cryptography.SHA256]::Create()
+try{$hash=[BitConverter]::ToString($algorithm.ComputeHash([IO.File]::ReadAllBytes($file.FullName))).Replace('-','')}
+finally{$algorithm.Dispose()}
+$short=$hash.Substring(0,12)
+$folder=Join-Path $PSScriptRoot "dist\$Channel\v$Version-$short"
+if(Test-Path -LiteralPath $folder){$folder+='-'+[Guid]::NewGuid().ToString('N').Substring(0,8)}
+$dir=Join-Path $folder $name
+$zip=Join-Path $folder "$name-v$Version-Windows.zip"
+if(Test-Path -LiteralPath $folder){throw "Build already exists. Preserve or move $folder first."}
 New-Item -Type Directory "$dir\bin" -Force | Out-Null
 Copy-Item $dll "$dir\bin"
-Copy-Item installer\*.bat $dir
-$script=Get-Content installer\Excelink.ps1.in -Encoding UTF8 -Raw
-$final=$script.Replace('@HASH@',$hash).Replace('@SHORT@',$hash.Substring(0,12)).Replace('@VERSION@',$Version).Replace('@ASSEMBLYVERSION@',$assemblyVersion)
-[IO.File]::WriteAllText((Join-Path $PSScriptRoot "$dir\Excelink.ps1"),$final,[Text.UTF8Encoding]::new($true))
+$common=Get-Content installer\Common.ps1 -Encoding UTF8 -Raw
+if($dev){
+    $script=Get-Content installer\Dev.ps1.in -Encoding UTF8 -Raw
+    $batch=Get-Content installer\Dev.bat.in -Encoding ASCII -Raw
+    foreach($mode in 'Check','Install','Uninstall','Start'){
+        [IO.File]::WriteAllText("$dir\$mode-Dev.bat",$batch.Replace('@MODE@',$mode),[Text.Encoding]::ASCII)
+    }
+    Copy-Item docs\Development.md $dir
+}else{
+    Copy-Item installer\*.bat $dir
+    Copy-Item installer\Common.ps1,installer\ReleaseRegistry.ps1,installer\Uninstall-Release.ps1 $dir
+    $script=Get-Content installer\Excelink.ps1.in -Encoding UTF8 -Raw
+    $script=$script.Replace('@RELEASE_REGISTRY@',(Get-Content installer\ReleaseRegistry.ps1 -Encoding UTF8 -Raw))
+    Copy-Item docs\Excelink-Guide.pdf,docs\Excelink-Guide.docx $dir
+}
+$final=$script.Replace('@COMMON@',$common).Replace('@HASH@',$hash).Replace('@SHORT@',$short).Replace('@VERSION@',$Version).Replace('@ASSEMBLYVERSION@',$assemblyVersion)
+[IO.File]::WriteAllText("$dir\$name.ps1",$final,[Text.UTF8Encoding]::new($true))
 Copy-Item examples $dir -Recurse
 Copy-Item LICENSE $dir
-if(Test-Path 'docs\Excelink-Guide.pdf'){Copy-Item docs\Excelink-Guide.pdf,docs\Excelink-Guide.docx $dir}
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-[IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path $dir).Path,$zip,[IO.Compression.CompressionLevel]::Optimal,$true)
-Write-Host "Excelink.dll  SHA256  $hash"
+[IO.Compression.ZipFile]::CreateFromDirectory($dir,$zip,[IO.Compression.CompressionLevel]::Optimal,$true)
+Write-Host "$name.dll  SHA256  $hash"
 Write-Host "Package  $zip"

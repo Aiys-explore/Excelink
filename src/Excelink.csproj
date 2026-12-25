@@ -4,7 +4,10 @@
     <OutputType>Library</OutputType>
     <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
     <RootNamespace>Excelink.Word</RootNamespace>
-    <AssemblyName>Excelink</AssemblyName>
+    <ExcelinkChannel Condition="'$(ExcelinkChannel)' == ''">Dev</ExcelinkChannel>
+    <AssemblyName>ExcelinkDev</AssemblyName>
+    <AssemblyName Condition="'$(ExcelinkChannel)' == 'Release'">Excelink</AssemblyName>
+    <DefineConstants Condition="'$(ExcelinkChannel)' == 'Release'">$(DefineConstants);EXCELINK_RELEASE</DefineConstants>
     <ExcelinkVersion Condition="'$(ExcelinkVersion)' == ''">1.1.0</ExcelinkVersion>
     <PlatformTarget>AnyCPU</PlatformTarget>
     <Deterministic>true</Deterministic>
@@ -12,8 +15,8 @@
     <DebugSymbols>false</DebugSymbols>
     <DebugType>none</DebugType>
     <LangVersion>latest</LangVersion>
-    <OutputPath>bin\</OutputPath>
-    <IntermediateOutputPath>obj\</IntermediateOutputPath>
+    <OutputPath>bin\$(ExcelinkChannel)\</OutputPath>
+    <IntermediateOutputPath>obj\$(ExcelinkChannel)\</IntermediateOutputPath>
     <ComVisible>true</ComVisible>
   </PropertyGroup>
   <ItemGroup>
@@ -39,6 +42,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="ComContracts.cs" />
+    <Compile Include="DevSession.cs" />
     <Compile Include="Connect.cs" />
     <Compile Include="LinkMetadata.cs" />
     <Compile Include="FieldSyntax.cs" />
@@ -55,6 +59,7 @@
     <Compile Include="TaskPaneControl.cs" />
   </ItemGroup>
   <Target Name="GenerateExcelinkVersion" BeforeTargets="CoreCompile">
+    <Error Condition="'$(ExcelinkChannel)' != 'Dev' and '$(ExcelinkChannel)' != 'Release'" Text="Unknown build channel" />
     <ItemGroup>
       <AssemblyAttribute Include="System.Reflection.AssemblyVersionAttribute">
         <_Parameter1>$(ExcelinkVersion).0</_Parameter1>

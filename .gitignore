@@ -3,6 +3,7 @@
 /src/obj/
 /tests/bin/
 /tests/obj/
+/tests/TestResults/
 .vs/
 *.user
 ~$*

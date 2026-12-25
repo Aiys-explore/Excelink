@@ -1,0 +1,203 @@
+﻿# Excelink DEV @VERSION@. Current user only. Never register the production add-in.
+[CmdletBinding()]
+param([ValidateSet('Check','Install','Uninstall','Start')][string]$Mode='Check')
+Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
+$root=Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'ExcelinkDev'
+$workspaces=Join-Path $root 'Workspaces'
+$dest=Join-Path $root 'v@VERSION@-@SHORT@'
+$dll=Join-Path $dest 'ExcelinkDev.dll'
+$source=Join-Path $PSScriptRoot 'bin\ExcelinkDev.dll'
+$progid='ExcelinkDev.Word.Connect'
+$addin="Software\Microsoft\Office\Word\Addins\$progid"
+$classes=[ordered]@{
+    'Connect'='{7612729A-19E0-48CB-947B-338EC6563DE5}'
+    'TaskPane'='{FFBEDEB5-47E5-4185-B78A-94D196996127}'
+}
+$hk=$null
+
+@COMMON@
+
+function Assert-DevPath([string]$path) {
+    if((Test-Path -LiteralPath $path) -and ((Get-Item -LiteralPath $path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)){
+        throw "开发版目录或文件不能是重解析点。$path"
+    }
+}
+
+function Get-DevPlan([string]$file,[string]$version) {
+    $plan=[ordered]@{}
+    foreach($suffix in $classes.Keys){
+        $id="ExcelinkDev.Word.$suffix"
+        $clsid=$classes[$suffix]
+        $key="Software\Classes\CLSID\$clsid"
+        $type=if($suffix -eq 'Connect'){'Excelink.Word.Connect'}else{'Excelink.Word.TaskPaneControl'}
+        $plan[$key]=[ordered]@{''=$type;ProgID=$id}
+        $plan["$key\ProgID"]=[ordered]@{''=$id}
+        $plan["$key\InprocServer32"]=[ordered]@{
+            ''='mscoree.dll';ThreadingModel='Both';Class=$type;CodeBase=$file
+            Assembly="ExcelinkDev, Version=$version, Culture=neutral, PublicKeyToken=null"
+            RuntimeVersion='v4.0.30319'
+        }
+        $plan["Software\Classes\$id\CLSID"]=[ordered]@{''=$clsid}
+    }
+    # Manual activation only. Start-Dev connects the add-in in a fresh Word instance.
+    $plan[$addin]=[ordered]@{FriendlyName='Excelink DEV';Description='Excelink DEV · 仅用于测试副本';LoadBehavior=0;CommandLineSafe=0}
+    return $plan
+}
+
+function Get-DevState {
+    foreach($path in $plan.Keys){
+        $key=$hk.OpenSubKey($path)
+        try{
+            foreach($name in $plan[$path].Keys){
+                $v=$null
+                if($key){
+                    $v=$key.GetValue($name,$null,[Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+                    if($null -ne $v -and $key.GetValueKind($name).ToString() -notin 'DWord','String'){throw "开发版注册值类型异常。$path"}
+                }
+                [pscustomobject]@{Path=$path;Name=$name;Value=$v}
+            }
+        }finally{if($key){$key.Dispose()}}
+    }
+}
+
+function Get-InstalledDev($rows){
+    if(!@($rows | Where-Object {$null -ne $_.Value}).Count){return $null}
+    $file=[string]($rows | Where-Object Name -eq 'CodeBase' | Select-Object -First 1 -ExpandProperty Value)
+    $pattern='^'+[regex]::Escape($root)+'\\v(\d+\.\d+\.\d+)-([A-F0-9]{12})\\ExcelinkDev\.dll$'
+    if($file -notmatch $pattern){throw '开发版注册项不属于本安装器，未做改动。'}
+    $version=$Matches[1];$short=$Matches[2]
+    Assert-DevPath ([IO.Path]::GetDirectoryName($file))
+    Assert-DevPath $file
+    if(!(Get-WordFileDigest $file).StartsWith($short)){throw '已安装的 DEV 文件校验不符，停止操作。'}
+    $old=Get-DevPlan $file "$version.0"
+    foreach($row in $rows){
+        if(![object]::Equals($row.Value,$old[$row.Path][$row.Name])){
+            throw "DEV 注册不匹配，未做改动。$($row.Path) $($row.Name)"
+        }
+    }
+    return $file
+}
+
+function Set-DevState($rows,[bool]$remove){
+    $changed=[Collections.Generic.List[int]]::new()
+    try{
+        $now=@(Get-DevState)
+        foreach($i in 0..($rows.Count-1)){
+            $row=$rows[$i]
+            $v=if(!$remove){$plan[$row.Path][$row.Name]}
+            if(![object]::Equals($now[$i].Value,$row.Value)){throw 'DEV 注册状态已变化，请重新检查。'}
+            if(![object]::Equals($row.Value,$v)){
+                $changed.Add($i)
+                Set-WordValue $row $v
+            }
+        }
+    }catch{
+        $changed.Reverse()
+        foreach($i in $changed){Set-WordValue $rows[$i] $rows[$i].Value}
+        throw
+    }
+}
+
+function Assert-DevActive([bool]$Expected) {
+    $handle=$null
+    $active=[Threading.EventWaitHandle]::TryOpenExisting('Local\ExcelinkDev.Active',[ref]$handle)
+    if($handle){$handle.Dispose()}
+    if($active -ne $Expected){
+        if($active){throw '请先关闭开发版 Word 窗口。'}
+        throw 'Word 未启动 DEV 会话。'
+    }
+}
+
+function Start-DevWord {
+    $session=Join-Path $workspaces ([Guid]::NewGuid().ToString('N'))
+    [void][IO.Directory]::CreateDirectory($session)
+    foreach($name in '财报.docx','财报底稿.xlsx','字段映射.xlsx'){
+        $out=if($name -eq '财报.docx'){'财报-DEV.docx'}else{$name}
+        [IO.File]::Copy((Join-Path "$PSScriptRoot\examples" $name),(Join-Path $session $out),$false)
+    }
+    Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public class DevWindow { [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint id); }'
+    $existing=@(Get-Process WINWORD -ErrorAction SilentlyContinue | ForEach-Object {$_.Id})
+    $app=New-Object -ComObject Word.Application
+    if($app.Visible -or $app.Documents.Count){throw 'Word 返回了已有实例，已停止。'}
+    $gate=$null
+    $owned=$true
+    try{
+        $app.AutomationSecurity=3
+        $doc=$app.Documents.Open((Join-Path $session '财报-DEV.docx'),$false,$false,$false)
+        [uint32]$processId=0
+        [void][DevWindow]::GetWindowThreadProcessId([IntPtr]$app.ActiveWindow.Hwnd,[ref]$processId)
+        if(!$processId -or $existing -contains $processId){$owned=$false;throw '未取得独立的测试进程。'}
+        $gate=[Threading.EventWaitHandle]::new($true,'ManualReset',"Local\ExcelinkDev.Start.$processId")
+        $item=$app.COMAddIns.Item($progid)
+        $item.Connect=$true
+        if(!$item.Connect){throw 'Word 未连接 Excelink DEV，请检查加载项设置。'}
+        Assert-DevActive -Expected $true
+        $app.Visible=$true
+        Write-Host "DEV READY  PID=$processId  $session"
+    }finally{
+        if($gate){$gate.Dispose()}
+        if($owned -and !$app.Visible){$app.Quit(0)}
+    }
+}
+
+function Invoke-DevSetup {
+    Test-DotNet48
+    $view=Get-WordView
+    $script:hk=[Microsoft.Win32.RegistryKey]::OpenBaseKey('CurrentUser',$view)
+    $script:plan=Get-DevPlan $dll '@ASSEMBLYVERSION@'
+    foreach($path in $root,$dest,$dll,$workspaces){Assert-DevPath $path}
+    if((Get-WordFileDigest $source) -ne '@HASH@'){throw '开发包 DLL 校验失败。'}
+    if([IO.File]::Exists($dll) -and (Get-WordFileDigest $dll) -ne '@HASH@'){throw 'DEV 安装目录有不同的同名文件。'}
+    $rows=@(Get-DevState)
+    $installed=Get-InstalledDev $rows
+    Write-Host "Excelink DEV @VERSION@  $view  $Mode"
+    if($Mode -eq 'Check'){
+        if($installed -eq $dll){Write-Host 'DEV MATCH'}
+        elseif($installed){Write-Host "已安装其他开发版。$installed"}
+        else{Write-Host 'DEV 未安装。'}
+        Write-Host 'DEV CHECK OK'
+        return
+    }
+    if($Mode -eq 'Start'){
+        Assert-DevActive -Expected $false
+        if($installed -ne $dll){throw '请先运行本包的 Install-Dev.bat。'}
+        Start-DevWord
+        return
+    }
+    $remove=$Mode -eq 'Uninstall'
+    if($remove -and !$installed){Write-Host 'DEV 未安装。';return}
+    if($remove -and $installed -ne $dll){throw '请使用当前开发版安装包卸载。'}
+    if(!$remove -and $installed -eq $dll){Write-Host 'DEV MATCH';return}
+    Assert-DevActive -Expected $false
+    if($installed){
+        try{[IO.File]::Open($installed,'Open','Read','None').Dispose()}
+        catch{throw '请先关闭开发版 Word 窗口。'}
+    }
+    Write-Host "仅操作 Excelink DEV。测试副本将保留。$dll"
+    if((Read-Host '输入 Y 确认，其余输入取消') -ne 'Y'){return}
+    Assert-DevActive -Expected $false
+    if(!$remove){
+        [void][IO.Directory]::CreateDirectory($dest)
+        if(![IO.File]::Exists($dll)){[IO.File]::Copy($source,$dll,$false)}
+        if((Get-WordFileDigest $dll) -ne '@HASH@'){throw 'DEV 安装文件验证失败。'}
+    }
+    Set-DevState $rows $remove
+    if($remove){Remove-EmptyRegistrationKeys $plan @($progid,'ExcelinkDev.Word.TaskPane')}
+    if($installed){
+        [IO.File]::Delete($installed)
+        $dir=[IO.Path]::GetDirectoryName($installed)
+        if(![IO.Directory]::GetFileSystemEntries($dir).Length){[IO.Directory]::Delete($dir,$false)}
+    }
+    if($remove){Write-Host 'DEV UNINSTALLED'}else{Write-Host 'DEV INSTALLED'}
+}
+
+$mutex=[Threading.Mutex]::new($false,'Local\ExcelinkDev.Setup')
+$acquired=$false
+try{
+    try{$acquired=$mutex.WaitOne(0)}catch [Threading.AbandonedMutexException]{$acquired=$true}
+    if(!$acquired){throw '另一个 DEV 安装或启动操作正在运行。'}
+    Invoke-DevSetup
+}
+catch{Write-Host "ERROR  $($_.Exception.Message)";exit 1}
+finally{if($hk){$hk.Dispose()};if($acquired){$mutex.ReleaseMutex()};$mutex.Dispose()}

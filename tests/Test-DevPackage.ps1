@@ -1,0 +1,38 @@
+﻿# Read-only smoke test of the locally built DEV package. Run in Windows PowerShell.
+[CmdletBinding()]
+param([Parameter(Mandatory)][string]$Package)
+Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
+$Package=(Resolve-Path -LiteralPath $Package).Path
+$scriptPath=Join-Path $Package 'ExcelinkDev.ps1'
+$setup=Get-Content -LiteralPath $scriptPath -Raw -Encoding UTF8
+foreach($name in 'Check','Install','Start','Uninstall'){
+    $bat=Get-Content -LiteralPath (Join-Path $Package "$name-Dev.bat") -Raw
+    if(!$bat.Contains("ExcelinkDev.ps1"" -Mode $name")){throw "Wrong DEV launcher: $name"}
+}
+$files=@(Get-ChildItem -LiteralPath $Package -Recurse -File)
+$code=@($files | Where-Object Extension -In '.ps1','.bat','.dll','.exe')
+if($code.Count -ne 6){throw 'Unexpected executables in DEV package'}
+foreach($name in '财报.docx','字段映射.xlsx','财报底稿.xlsx'){
+    if(!(Test-Path -LiteralPath (Join-Path $Package "examples\$name") -PathType Leaf)){throw "Missing example: $name"}
+}
+$dll=Join-Path $Package 'bin\ExcelinkDev.dll'
+$bytes=[IO.File]::ReadAllBytes($dll)
+$sha=[Security.Cryptography.SHA256]::Create()
+try{$hash=[BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-','')}finally{$sha.Dispose()}
+if(!$setup.Contains($hash) -or !$setup.Contains('LoadBehavior=0') -or
+    !$setup.Contains('$progid=''ExcelinkDev.Word.Connect''') -or
+    $setup -match 'A74F61DC-F399|05D3806F-79B7|@HASH@|@COMMON@'){
+    throw 'Invalid DEV hash, registration or defaults'
+}
+$assembly=[Reflection.Assembly]::Load($bytes)
+if($assembly.GetName().Name -cne 'ExcelinkDev'){throw 'Wrong assembly'}
+foreach($class in 'Connect','TaskPaneControl'){
+    $type=$assembly.GetType("Excelink.Word.$class",$true)
+    $id=$type.GetCustomAttributes([Runtime.InteropServices.ProgIdAttribute],$false)[0].Value
+    $expected='ExcelinkDev.Word.'+$class.Replace('Control','')
+    if($id -cne $expected -or !$setup.Contains($type.GUID.ToString('B').ToUpperInvariant())){
+        throw "DEV COM identity mismatch: $class"
+    }
+}
+Write-Host "DEV PACKAGE PASS  $hash"

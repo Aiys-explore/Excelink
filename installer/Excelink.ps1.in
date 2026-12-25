@@ -16,69 +16,8 @@ $addin='Software\Microsoft\Office\Word\Addins\'+$progid+'Connect'
 $plan=[ordered]@{}
 $hk=$null
 
-function Test-DotNet48 {
-    $key=Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full' -ErrorAction SilentlyContinue
-    if(!$key -or [int]$key.Release -lt 528040){throw '需要 .NET Framework 4.8。请先安装后再运行。'}
-}
-function Get-WordView {
-    foreach($v in 'Registry64','Registry32'){
-        if($v -eq 'Registry64' -and ![Environment]::Is64BitOperatingSystem){continue}
-        $cr=[Microsoft.Win32.RegistryKey]::OpenBaseKey('ClassesRoot',$v)
-        try {
-            $k=$cr.OpenSubKey('CLSID\{000209FF-0000-0000-C000-000000000046}\LocalServer32')
-            if(!$k){continue}
-            try {$cmd=[string]$k.GetValue('')} finally {$k.Dispose()}
-        } finally {$cr.Dispose()}
-        if($cmd -notmatch '^\s*"?(.+?\\WINWORD\.EXE)(?:"|\s|$)'){continue}
-        $file=$Matches[1]
-        if(![IO.File]::Exists($file)){continue}
-        $fs=[IO.File]::Open($file,'Open','Read','ReadWrite')
-        try {
-            if($fs.Length -lt 64){throw "Word 可执行文件过短，无法识别架构。 $file"}
-            $br=[IO.BinaryReader]::new($fs)
-            try {
-                if($br.ReadUInt16() -ne 0x5A4D){throw "Word 可执行文件不是有效的 PE 文件。 $file"}
-                $fs.Position=60
-                $pe=$br.ReadInt32()
-                if($pe -lt 64 -or ($pe+6) -gt $fs.Length){throw "Word 可执行文件 PE 头无效。 $file"}
-                $fs.Position=$pe
-                if($br.ReadUInt32() -ne 0x00004550){throw "Word 可执行文件 PE 签名无效。 $file"}
-                $machine=$br.ReadUInt16()
-            } finally {$br.Dispose()}
-        } finally {$fs.Dispose()}
-        Write-Host "Word  $file"
-        if($machine -eq 0x8664){return 'Registry64'}
-        if($machine -eq 0x14c){return 'Registry32'}
-        throw '仅支持 x86 或 x64 架构的桌面 Word。'
-    }
-    throw '请先安装 Windows 桌面 Word 并启动一次。'
-}
-function Add-WordClass($clsid,$suffix,$type){
-    $id=$progid+$suffix
-    $key='Software\Classes\CLSID\'+$clsid
-    $plan[$key]=[ordered]@{''=$type; ProgID=$id}
-    $plan[$key+'\ProgID']=[ordered]@{''=$id}
-    $plan[$key+'\InprocServer32']=[ordered]@{
-        ''='mscoree.dll'; ThreadingModel='Both'
-        Assembly=('Excelink, Version='+$assemblyVersion+', Culture=neutral, PublicKeyToken=null')
-        Class=$type; RuntimeVersion='v4.0.30319'; CodeBase=$dll
-    }
-    $plan['Software\Classes\'+$id+'\CLSID']=[ordered]@{''=$clsid}
-}
-function Test-ExcelinkAssembly($value){
-    return $value -is [string] -and $value -match '^Excelink, Version=\d+\.\d+\.\d+\.\d+, Culture=neutral, PublicKeyToken=null$'
-}
-function Test-ExcelinkCodeBase($value){
-    return $value -is [string] -and $value -match '^[A-Za-z]:\\.*\\Excelink\\.+\\Excelink\.dll$'
-}
-function Get-WordFileDigest($file){
-    $alg=[Security.Cryptography.SHA256]::Create()
-    try{
-        $stream=[IO.File]::OpenRead($file)
-        try{return [BitConverter]::ToString($alg.ComputeHash($stream)).Replace('-','')}
-        finally{$stream.Dispose()}
-    } finally {$alg.Dispose()}
-}
+@COMMON@
+@RELEASE_REGISTRY@
 function Test-WordFiles($dir){
     foreach($n in $hashes.Keys){
         $p=Join-Path $dir $n
@@ -86,45 +25,6 @@ function Test-WordFiles($dir){
             throw "文件缺失或校验失败，已停止。$p"
         }
     }
-}
-function Get-WordState {
-    foreach($path in $plan.Keys){
-        $k=$hk.OpenSubKey($path)
-        try {
-            foreach($name in $plan[$path].Keys){
-                $value=$null
-                if($null -ne $k){
-                    $value=$k.GetValue($name,$null,[Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
-                    if($null -ne $value -and $k.GetValueKind($name).ToString() -notin 'String','DWord'){
-                        throw "存在非预期的注册类型，请交由 IT 处理。 $path"
-                    }
-                }
-                $wanted=$plan[$path][$name]
-                if($null -ne $value -and $value -ne $wanted){
-                    $allowed=$name -in 'CodeBase','Description','LoadBehavior','CommandLineSafe'
-                    if($name -eq 'Assembly' -and (Test-ExcelinkAssembly $value)){$allowed=$true}
-                    if($name -eq 'CodeBase' -and ((Test-ExcelinkCodeBase $value) -or $value -eq $wanted)){$allowed=$true}
-                    if(-not $allowed){throw "已有其他组件占用注册项。$path  $name"}
-                }
-                [pscustomobject]@{Path=$path;Name=$name;Value=$value}
-            }
-        } finally {if($null -ne $k){$k.Dispose()}}
-    }
-}
-function Set-WordValue($row,$value){
-    $k=$hk.CreateSubKey($row.Path)
-    try {
-        if($null -eq $value){$k.DeleteValue($row.Name,$false)}
-        elseif($value -is [string]){$k.SetValue($row.Name,$value,'String')}
-        else {$k.SetValue($row.Name,[int]$value,'DWord')}
-        $actual=$k.GetValue($row.Name,$null)
-        if(![object]::Equals($actual,$value)){throw "注册校验失败。$($row.Path)"}
-    } finally {$k.Dispose()}
-}
-function Test-WordClosed {
-    $sid=[Diagnostics.Process]::GetCurrentProcess().SessionId
-    $open=@(Get-Process -Name WINWORD -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $sid })
-    if($open.Count -gt 0){throw '请保存并关闭所有 Word 进程后再运行，包括后台或隐藏窗口。脚本不会关闭窗口。'}
 }
 function Test-ExcelinkPresent($rows,$wanted){
     for($i=0;$i -lt $rows.Count;$i++){
@@ -144,9 +44,7 @@ function Invoke-WordSetup {
     Test-DotNet48
     $view=Get-WordView
     $script:hk=[Microsoft.Win32.RegistryKey]::OpenBaseKey('CurrentUser',$view)
-    Add-WordClass '{A74F61DC-F399-4E89-8A51-6A8C0BBCB78F}' 'Connect' 'Excelink.Word.Connect'
-    Add-WordClass '{05D3806F-79B7-4DBE-BD13-B63855F0C063}' 'TaskPane' 'Excelink.Word.TaskPaneControl'
-    $plan[$addin]=[ordered]@{FriendlyName='Excelink';Description='从已保存的 Excel 底稿更新 Word 字段';LoadBehavior=3;CommandLineSafe=0}
+    Initialize-ReleasePlan
     Test-WordFiles $source
     $before=@(Get-WordState)
     $wanted=@(foreach($row in $before){$plan[$row.Path][$row.Name]})

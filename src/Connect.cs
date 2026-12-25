@@ -12,6 +12,7 @@ namespace Excelink.Word
     [ClassInterface(ClassInterfaceType.AutoDual)]
     public sealed class Connect : Object, IDTExtensibility2, Office.IRibbonExtensibility, Office.ICustomTaskPaneConsumer
     {
+        private System.Threading.EventWaitHandle _devActive;
         private dynamic _wordApplication;
         private Office.ICTPFactory _taskPaneFactory;
         private Office.CustomTaskPane _taskPane;
@@ -31,6 +32,7 @@ namespace Excelink.Word
 
         public void OnConnection(object application, ext_ConnectMode connectMode, object addInInst, ref Array custom)
         {
+            if (!DevSession.CanActivate()) return;
             _wordApplication = application;
             _service = new ExcelWordLinkService(application);
             _pending = new Timer {Interval=350};
@@ -40,6 +42,7 @@ namespace Excelink.Word
                 try { EnsureTaskPane(false); }
                 catch (Exception e) { SetStatus(e.Message); }
             };
+            _devActive = DevSession.MarkActive();
             _changed = SchedulePane;
             try { ComEventsHelper.Combine(application, _events, 3, _changed); }
             catch (COMException) { /* Ribbon also binds to the active window. */ }
@@ -47,6 +50,8 @@ namespace Excelink.Word
 
         public void OnDisconnection(ext_DisconnectMode removeMode, ref Array custom)
         {
+            if (_wordApplication == null) return;
+            if (_devActive != null) { _devActive.Dispose(); _devActive = null; }
             if (_pending != null) { _pending.Dispose(); _pending=null; }
             try { ComEventsHelper.Remove((object)_wordApplication, _events, 3, _changed); } catch {}
             DropPane();
@@ -68,7 +73,13 @@ namespace Excelink.Word
 
         public string GetCustomUI(string ribbonId)
         {
+#if EXCELINK_RELEASE
             return RibbonXml;
+#else
+            if (_wordApplication == null) return "";
+            return RibbonXml.Replace("id=\"Excelink", "id=\"ExcelinkDev")
+                            .Replace("label=\"Excelink\"", "label=\"Excelink DEV\"");
+#endif
         }
 
         public void CTPFactoryAvailable(Office.ICTPFactory CTPFactoryInst)
@@ -123,14 +134,24 @@ namespace Excelink.Word
                 if (requested) throw new InvalidOperationException("请先打开可编辑的 Word 文档。");
                 return;
             }
+            if (!DevSession.AcceptDocument((string)_wordApplication.ActiveDocument.FullName))
+            {
+                DropPane();
+                if (requested) throw new InvalidOperationException(DevSession.Message);
+                return;
+            }
             dynamic window = _wordApplication.ActiveWindow;
             int hwnd = window.Hwnd;
             if (_taskPane != null && (_windowId != hwnd || _taskPaneControl==null || _taskPaneControl.IsDisposed))
                 DropPane();
             if (_taskPane == null)
             {
-                _taskPane = _taskPaneFactory.CreateCTP(ComIdentity.TaskPaneProgId, "Excelink", (object)window);
+                _taskPane = _taskPaneFactory.CreateCTP(ComIdentity.TaskPaneProgId, ComIdentity.Title, (object)window);
+#if EXCELINK_RELEASE
                 _taskPane.DockPosition = Office.MsoCTPDockPosition.msoCTPDockPositionRight;
+#else
+                _taskPane.DockPosition = Office.MsoCTPDockPosition.msoCTPDockPositionLeft;
+#endif
                 _taskPane.Width = 415;
                 _windowId=hwnd;
                 _taskPaneControl = _taskPane.ContentControl as TaskPaneControl;
@@ -153,7 +174,7 @@ namespace Excelink.Word
 
         private static void ShowError(Exception error)
         {
-            MessageBox.Show(error.Message, "Excelink", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(error.Message, ComIdentity.Title, MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
 
         private const string RibbonXml = @"<?xml version=""1.0"" encoding=""UTF-8""?>

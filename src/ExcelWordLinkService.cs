@@ -13,14 +13,16 @@ namespace Excelink.Word
 {
     internal sealed partial class ExcelWordLinkService
     {
-        private const string TagPrefix = "EXCELINK3|";
-        private const string VariablePrefix = "EXCELINKL_";
+        private const string TagPrefix = ComIdentity.Prefix + "3|";
+        private const string VariablePrefix = ComIdentity.Prefix + "L_";
         private readonly dynamic _wordApplication;
         private dynamic CurrentDocument()
         {
             if (_wordApplication.ActiveProtectedViewWindow != null || _wordApplication.Documents.Count == 0)
                 throw new InvalidOperationException("请先打开可编辑的 Word 文档。");
-            return _wordApplication.ActiveDocument;
+            dynamic doc = _wordApplication.ActiveDocument;
+            DevSession.RequireFile((string)doc.FullName);
+            return doc;
         }
 
         internal ExcelWordLinkService(dynamic wordApplication)
@@ -80,7 +82,7 @@ namespace Excelink.Word
                 {
                     string tag = "";
                     try { tag = Convert.ToString(control.Tag, CultureInfo.InvariantCulture); } catch { }
-                    if (tag.StartsWith(TagPrefix, StringComparison.Ordinal) || tag.StartsWith("EXCELINK|", StringComparison.Ordinal))
+                    if (tag.StartsWith(TagPrefix, StringComparison.Ordinal) || tag.StartsWith(ComIdentity.Prefix + "|", StringComparison.Ordinal))
                     {
                         result.Add(new ExcelLinkInfo
                         {
@@ -167,6 +169,7 @@ namespace Excelink.Word
             private dynamic app, books, book;
             internal Source(string path, IEnumerable<ExcelLinkMetadata> links)
             {
+                DevSession.RequireFile(path);
                 if (!File.Exists(path)) throw new FileNotFoundException("底稿无法访问，原值已保留。", path);
                 if (!string.Equals(Path.GetExtension(path), ".xls", StringComparison.OrdinalIgnoreCase))
                 {
@@ -253,8 +256,8 @@ namespace Excelink.Word
                                     string tag = (string)control.Tag;
                                     if (tag != TagPrefix + m.LinkId && "LEGACY|" + tag != m.LinkId)
                                         throw new InvalidOperationException("控件位置已改变，请重新载入。");
-                                    if ((string)control.Title != "Excelink | " + m.FieldId)
-                                        control.Title = "Excelink | " + m.FieldId;
+                                    if ((string)control.Title != ComIdentity.Title + " | " + m.FieldId)
+                                        control.Title = ComIdentity.Title + " | " + m.FieldId;
                                     SetControlText(control, value);
                                     if (m.Writable && m.Baseline != Stamp(raw)) { m.Baseline = Stamp(raw); SaveMetadata(document, m); }
                                     updated++;
@@ -278,6 +281,10 @@ namespace Excelink.Word
             {
                 dialog.Title = "选择批量映射文件";
                 dialog.Filter = "字段映射 (*.xlsx;*.xlsm;*.json;*.csv)|*.xlsx;*.xlsm;*.json;*.csv";
+#if !EXCELINK_RELEASE
+                dialog.InitialDirectory = (string)CurrentDocument().Path;
+                dialog.RestoreDirectory = true;
+#endif
                 dialog.CheckFileExists = true;
                 if (dialog.ShowDialog() != DialogResult.OK)
                 {
@@ -298,7 +305,7 @@ namespace Excelink.Word
 
         private static void SetMetadata(dynamic document, dynamic control, ExcelLinkMetadata metadata)
         {
-            control.Title = "Excelink | " + metadata.FieldId;
+            control.Title = ComIdentity.Title + " | " + metadata.FieldId;
             control.Tag = TagPrefix + metadata.LinkId;
             SaveMetadata(document, metadata);
         }
@@ -340,7 +347,7 @@ namespace Excelink.Word
                 }
             }
 
-            if (tag.StartsWith("EXCELINK|", StringComparison.Ordinal))
+            if (tag.StartsWith(ComIdentity.Prefix + "|", StringComparison.Ordinal))
             {
                 string[] parts = tag.Split(new[] { '|' }, 4);
                 if (parts.Length == 4)
