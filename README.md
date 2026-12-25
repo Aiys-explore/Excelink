@@ -4,13 +4,13 @@
 
 财报审阅到第三轮，正文里的审计费已经改成 128,000，表格和底稿却还停在 120,000。Excelink 把数字和来源放在 Word 右侧，让你看清每一处引用，再决定改报告、回写底稿，还是从底稿更新全文。
 
-[下载 Excelink 1.1.0 Windows 安装包](https://github.com/Aiys-explore/Excelink/releases/download/v1.1.0/Excelink-v1.1.0-Windows.zip)
+[下载 Excelink v1.1.0 Windows 安装包](https://github.com/Aiys-explore/Excelink/releases/download/v1.1.0/Excelink-v1.1.0-Windows.zip)
 
-[1.1.0 使用指南 PDF](docs/Excelink-Guide.pdf) · [可编辑 DOCX](docs/Excelink-Guide.docx) · [实机演示](#演示视频) · [发布说明](https://github.com/Aiys-explore/Excelink/releases/tag/v1.1.0) · [SHA-256 校验文件](https://github.com/Aiys-explore/Excelink/releases/download/v1.1.0/SHA256SUMS.txt)
+[v1.1.0 使用指南 PDF](docs/Excelink-Guide.pdf) · [可编辑 DOCX](docs/Excelink-Guide.docx) · [实机演示](#演示视频) · [发布说明](https://github.com/Aiys-explore/Excelink/releases/tag/v1.1.0) · [SHA-256 校验文件](https://github.com/Aiys-explore/Excelink/releases/download/v1.1.0/SHA256SUMS.txt)
 
 ![Excelink 在 Word 中的功能区、正文标记与字段窗格](docs/images/word-ribbon.png)
 
-## 安装 1.1.0 或从 1.0.0 升级
+## 安装 v1.1.0 或从 v1.0.0 升级
 
 请下载 **Excelink-v1.1.0-Windows.zip** 和 **SHA256SUMS.txt**。在下载目录打开 PowerShell，运行以下命令，将结果与校验文件中同名 ZIP 的值比对。
 
@@ -18,7 +18,7 @@
 Get-FileHash .\Excelink-v1.1.0-Windows.zip -Algorithm SHA256
 ```
 
-校验一致后完整解压。保存文档并退出 Word，运行 **Check.bat**。看到 `CHECK OK` 后运行 **Install.bat**，核对信息并输入 `Y`。从 1.0.0 升级无需先卸载。再次运行 **Check.bat**，看到 `MATCH` 即表示插件文件与注册信息都匹配 1.1.0。已安装 1.1.0 的用户可直接下载新版指南，无需重装。
+校验一致后完整解压。保存文档并退出 Word，运行 **Check.bat**。看到 `CHECK OK` 后运行 **Install.bat**，核对信息并输入 `Y`。从 v1.0.0 升级无需先卸载。再次运行 **Check.bat**，看到 `MATCH` 即表示插件文件与注册信息都匹配 v1.1.0。已安装 v1.1.0 的用户可直接下载新版指南，无需重装。
 
 ## 用示例跑一次
 
@@ -76,11 +76,11 @@ AUDIT,费用明细,B4,true
 
 ## 演示视频
 
-[下载 Excelink 1.1.0 实机演示（75 秒，竖屏 MP4）](https://github.com/Aiys-explore/Excelink/releases/download/v1.1.0/Excelink-demo.mp4)
+[下载 Excelink v1.1.0 实机演示（75 秒，竖屏 MP4）](https://github.com/Aiys-explore/Excelink/releases/download/v1.1.0/Excelink-demo.mp4)
 
 同一笔审计费在正文和表格里各出现一次。看如何统一两处格式、用一次 Ctrl + Z 撤销全文刷新，再筛选可回写字段，把 128,000 写入底稿并刷新报告。最后模拟一条链接损坏，演示如何查看诊断。
 
-[![Excelink 1.1.0 实机演示，正文和表格同步更新审计费，点击下载完整视频](docs/images/preview-v1.1.0.gif)](https://github.com/Aiys-explore/Excelink/releases/download/v1.1.0/Excelink-demo.mp4)
+[![Excelink v1.1.0 实机演示，正文和表格同步更新审计费，点击下载完整视频](docs/images/preview-v1.1.0.gif)](https://github.com/Aiys-explore/Excelink/releases/download/v1.1.0/Excelink-demo.mp4)
 
 动图为 24 秒节选。视频和动图使用虚构示例数据，取自 Windows 桌面版 Word 和 Excel 的实际操作，局部放大并压缩了等待时间。点击指示和高亮框为后期添加。
 
@@ -91,11 +91,11 @@ AUDIT,费用明细,B4,true
 - 回写限本机固定磁盘上的普通 `.xlsx`。`.xlsm`、公式、受保护或合并单元格、原值已变更、含数据连接、只读文件，以及 OneDrive 等同步盘或重解析路径会阻止写入。跨电脑迁移时重新检查来源路径和回写权限。
 - 监测字段只扫描主文档正文和表格，不包括页眉页脚、文本框与脚注。
 - BAT 调用可审阅的 PowerShell 脚本，仅为当前用户注册 COM 类，程序放在 `%LOCALAPPDATA%\Excelink`。安装包不带 EXE 安装器或 Microsoft DLL。脚本与插件未签名，受管理设备请先由 IT 审核。若提示策略或签名限制，保留安全设置并联系 IT。
-- 运行 **Check.bat** 前请先保存并退出 Word（包括后台实例）。检查通过后再安装，安装后可再次检查 `MATCH`。要回退，关闭 Word，用**当前版本**安装包运行 **Restore.bat**，确认后恢复该次安装前的注册值。若 Word 曾把加载项的 `LoadBehavior` 改成 `2`，仍可用同一安装包回退。程序文件和文档保留。从 1.0.0 升级到 1.1.0 后，Restore 回到升级前的 1.0.0 注册；若要回到更早状态，再使用 1.0.0 安装包的 Restore。
+- 运行 **Check.bat** 前请先保存并退出 Word（包括后台实例）。检查通过后再安装，安装后可再次检查 `MATCH`。要回退，关闭 Word，用**当前版本**安装包运行 **Restore.bat**，确认后恢复该次安装前的注册值。若 Word 曾把加载项的 `LoadBehavior` 改成 `2`，仍可用同一安装包回退。程序文件和文档保留。从 v1.0.0 升级到 v1.1.0 后，Restore 回到升级前的 v1.0.0 注册；若要回到更早状态，再使用 v1.0.0 安装包的 Restore。
 
 ## 从源码构建
 
-**1.1.0 是当前使用、回归测试和开发的正式基准。** [标签 v1.1.0](https://github.com/Aiys-explore/Excelink/tree/v1.1.0) 对应提交 `b9556e1`。[发布页](https://github.com/Aiys-explore/Excelink/releases/tag/v1.1.0) 的 Source code（ZIP 或 tar.gz）包含源码、1.1.0 版使用指南、截图和动图。完整演示视频可从发布页单独下载。
+**[v1.1.0](https://github.com/Aiys-explore/Excelink/tree/v1.1.0) 是日常使用、回归测试和后续开发的正式基准。** [发布页](https://github.com/Aiys-explore/Excelink/releases/tag/v1.1.0) 的 Source code（ZIP 和 tar.gz）包含源码、使用指南、截图和演示动图。Windows 安装包和完整演示视频可在同一页面单独下载。
 
 安装 Visual Studio Build Tools 的 MSBuild 和 .NET Framework 4.8 开发工具，准备 Office 与 Extensibility 互操作程序集。用 Windows PowerShell 在源码根目录运行以下命令。非默认安装位置可通过参数指定。
 
@@ -109,7 +109,7 @@ AUDIT,费用明细,B4,true
 
 脚本编译 [C# 源码](src)，嵌入所需的互操作类型，将 DLL 的 SHA-256 写入[安装脚本模板](installer/Excelink.ps1.in)，默认生成 `dist/Excelink-v1.1.0-Windows.zip`。再次构建前请移走原有 dist 目录。要安装请使用 Releases 的 Windows ZIP，GitHub 自动生成的源码 ZIP 不包含编译好的插件。
 
-1.1.0 的 53 项单元测试可在不启动 Word 和 Excel 的情况下运行。
+v1.1.0 的 53 项单元测试可在不启动 Word 和 Excel 的情况下运行。
 
 ```powershell
 dotnet test tests\Excelink.Tests.csproj
