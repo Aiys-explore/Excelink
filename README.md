@@ -65,9 +65,13 @@ AUDIT,费用明细,B4,true
 
 ## 演示视频
 
-[![点击观看 Excelink 的完整竖屏演示](docs/images/preview.gif)](https://github.com/Aiys-explore/Excelink/releases/download/v1.0.0/Excelink-demo.mp4)
+[下载 Excelink 1.1.0 实机演示（75 秒，竖屏 MP4）](https://github.com/Aiys-explore/Excelink/releases/download/v1.1.0/Excelink-demo.mp4)
 
-[下载 75 秒竖屏 MP4](https://github.com/Aiys-explore/Excelink/releases/download/v1.0.0/Excelink-demo.mp4) · 视频和截图使用虚构数据，界面局部经过裁切和脱敏。视频录制于 1.0.0。本页静态截图和安装包内的使用指南取自 1.1.0。
+同一笔审计费在正文和表格里各出现一次。看如何统一两处格式、用一次 Ctrl + Z 撤销全文刷新，再筛选可回写字段，把 128,000 写入底稿并刷新报告。最后模拟一条链接损坏，演示如何查看诊断。
+
+[![Excelink 1.1.0 实机演示，正文和表格同步更新审计费，点击下载完整视频](docs/images/preview-v1.1.0.gif)](https://github.com/Aiys-explore/Excelink/releases/download/v1.1.0/Excelink-demo.mp4)
+
+动图为 24 秒节选。视频和动图使用虚构示例数据，取自 Windows 桌面版 Word 和 Excel 的实际操作，局部放大并压缩了等待时间。点击指示和高亮框为后期添加。
 
 ## 环境与限制
 
