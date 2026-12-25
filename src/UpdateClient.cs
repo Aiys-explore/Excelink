@@ -28,7 +28,7 @@ namespace Excelink.Word
         internal static volatile bool Busy;
         internal static volatile string Status = "";
         internal static bool Enabled => !File.Exists(Disabled);
-#if UPDATE_TOOL
+#if UPDATE_TOOL || EXCELINK_RELEASE
         internal static void SaveHistory(string text) { File.WriteAllText(History,text); }
 #endif
         internal static Version Available => Feed.VersionOf(release) ?? cachedVersion;
@@ -64,11 +64,16 @@ namespace Excelink.Word
             catch (UnauthorizedAccessException) { return ""; }
         }
 
-#if UPDATE_TOOL
-        private static bool Previous(out string version, out string hash)
+#if UPDATE_TOOL || EXCELINK_RELEASE
+        internal static bool Previous(out string version, out string hash)
         {
             version = hash = null;
-            string file = Path.Combine(Path.GetDirectoryName(Updater.CurrentFile), "previous.txt");
+#if UPDATE_TOOL
+            string dll = Updater.CurrentFile;
+#else
+            string dll = Self.Location;
+#endif
+            string file = Path.Combine(Path.GetDirectoryName(dll), "previous.txt");
             if (!File.Exists(file)) return false;
             CheckPath(file);
             Match record = Regex.Match(File.ReadAllText(file), @"\A(\d+\.\d+\.\d+) ([A-F0-9]{64})\z");

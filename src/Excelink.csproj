@@ -47,6 +47,8 @@
     <Compile Include="DevPane.cs" />
     <Compile Include="UpdateFeed.cs" />
     <Compile Include="DevUpdateSession.cs" />
+    <Compile Include="ReleaseSession.cs" />
+    <Compile Include="Updater.cs" Condition="'$(ExcelinkChannel)' == 'Release'" />
     <Compile Include="DevUpgradeBar.cs" />
     <Compile Include="UpdateClient.cs" />
     <Compile Include="UpdateDialog.cs" />

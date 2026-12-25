@@ -10,7 +10,7 @@ $ErrorActionPreference='Stop'
 Set-Location -LiteralPath $PSScriptRoot
 if (!$PSBoundParameters.ContainsKey('Version')) {
     $project = [xml](Get-Content -Raw src\Excelink.csproj)
-    $Version = $project.Project.PropertyGroup.ExcelinkVersion.InnerText
+    $Version = if($Channel -eq 'Release'){'1.2.0'}else{$project.Project.PropertyGroup.ExcelinkVersion.InnerText}
 }
 if ($Version -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z') { throw "Version must look like 1.1.0: $Version" }
 $assemblyVersion = "$Version.0"
@@ -34,8 +34,6 @@ $options=@('/nologo','/t:Rebuild','/v:minimal',"/p:ExcelinkChannel=$Channel","/p
 if ($FrameworkPathOverride){$options+="/p:FrameworkPathOverride=$FrameworkPathOverride"}
 & $MSBuild src\Excelink.csproj @options
 if ($LASTEXITCODE -ne 0){throw 'Build failed'}
-& $MSBuild src\Updater.csproj @options
-if ($LASTEXITCODE -ne 0){throw 'Updater build failed'}
 $dev = $Channel -eq 'Dev'
 $name = if($dev){'ExcelinkDev'}else{'Excelink'}
 $dll="src\bin\$Channel\$name.dll"
@@ -55,9 +53,12 @@ $zip=Join-Path $folder "$name-v$Version-Windows.zip"
 if(Test-Path -LiteralPath $folder){throw "Build already exists. Preserve or move $folder first."}
 New-Item -Type Directory "$dir\bin" -Force | Out-Null
 Copy-Item $dll "$dir\bin"
-Copy-Item "src\bin\$Channel\$name.Update.exe" $dir
+
 $common=Get-Content installer\Common.ps1 -Encoding UTF8 -Raw
 if($dev){
+    & $MSBuild src\Updater.csproj @options
+    if ($LASTEXITCODE -ne 0){throw 'Updater build failed'}
+    Copy-Item "src\bin\$Channel\$name.Update.exe" $dir
     $workerHash=(Get-FileHash -LiteralPath "$dir\ExcelinkDev.Update.exe" -Algorithm SHA256).Hash
     $script=(Get-Content installer\Dev.ps1.in -Encoding UTF8 -Raw).Replace('@UPDATER_HASH@',$workerHash)
     $batch=Get-Content installer\Dev.bat.in -Encoding ASCII -Raw
@@ -70,7 +71,7 @@ if($dev){
     Copy-Item installer\Common.ps1,installer\ReleaseRegistry.ps1,installer\Uninstall-Release.ps1 $dir
     $script=Get-Content installer\Excelink.ps1.in -Encoding UTF8 -Raw
     $script=$script.Replace('@RELEASE_REGISTRY@',(Get-Content installer\ReleaseRegistry.ps1 -Encoding UTF8 -Raw))
-    Copy-Item docs\Excelink-Guide.pdf,docs\Excelink-Guide.docx $dir
+    Copy-Item docs\Excelink-Guide.pdf,docs\Excelink-Guide.docx,docs\QuickStart.txt $dir
 }
 $final=$script.Replace('@COMMON@',$common).Replace('@HASH@',$hash).Replace('@SHORT@',$short).Replace('@VERSION@',$Version).Replace('@ASSEMBLYVERSION@',$assemblyVersion)
 [IO.File]::WriteAllText("$dir\$name.ps1",$final,[Text.UTF8Encoding]::new($true))

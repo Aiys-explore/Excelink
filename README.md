@@ -1,30 +1,26 @@
 # Excelink
 
-[DEV 一键升级与离线回退](docs/Updates.md) · 从完整的 DEV 1.2.2 包启动，窗格出现新版时点一次「升级到…」，保存并退出测试 Word 后自动安装。冻结版 v1.1.0 保持不变。
-
-> **开发与实机测试**　从 `develop` 构建默认得到 **Excelink DEV**。安装后用 `Start-Dev.bat` 新开测试 Word，在左侧 **Excelink DEV** 窗格操作测试副本。[双环境安装、测试与卸载](docs/Development.md)
->
-> **日常使用**　请继续使用下方 v1.1.0 正式安装包。下面的使用指南与演示对应正式版。
+**正式版 v1.2.0** · 日常直接打开 Word。首次从 1.1.0 升级请使用完整安装包。此后可在右侧窗格一键升级或离线回退。[安装和示例](docs/QuickStart.txt) · [更新与回退](docs/Updates.md) · [DEV 隔离测试](docs/Development.md)
 
 **在 Word 里写报告，让正文和表格引用同一格 Excel 数据。**
 
 财报审阅到第三轮，正文里的审计费已经改成 128,000，表格和底稿却还停在 120,000。Excelink 把数字和来源放在 Word 右侧，让你看清每一处引用，再决定改报告、回写底稿，还是从底稿更新全文。
 
-[下载 Excelink v1.1.0 Windows 安装包](https://github.com/Aiys-explore/Excelink/releases/download/v1.1.0/Excelink-v1.1.0-Windows.zip)
+[下载 Excelink v1.2.0 Windows 安装包](https://github.com/Aiys-explore/Excelink/releases/download/v1.2.0/Excelink-v1.2.0-Windows.zip)
 
-[v1.1.0 使用指南 PDF](docs/Excelink-Guide.pdf) · [可编辑 DOCX](docs/Excelink-Guide.docx) · [实机演示](#演示视频) · [发布说明](https://github.com/Aiys-explore/Excelink/releases/tag/v1.1.0) · [SHA-256 校验文件](https://github.com/Aiys-explore/Excelink/releases/download/v1.1.0/SHA256SUMS.txt)
+[v1.1.0 业务操作图解 PDF](docs/Excelink-Guide.pdf) · [可编辑 DOCX](docs/Excelink-Guide.docx) · [实机演示](#演示视频) · [发布说明](https://github.com/Aiys-explore/Excelink/releases/tag/v1.2.0) · [SHA-256 校验文件](https://github.com/Aiys-explore/Excelink/releases/download/v1.2.0/SHA256SUMS.txt)
 
 ![Excelink 在 Word 中的功能区、正文标记与字段窗格](docs/images/word-ribbon.png)
 
-## 安装 v1.1.0 或从 v1.0.0 升级
+## 安装 v1.2.0 或升级旧版
 
-请下载 **Excelink-v1.1.0-Windows.zip** 和 **SHA256SUMS.txt**。在下载目录打开 PowerShell，运行以下命令，将结果与校验文件中同名 ZIP 的值比对。
+请下载 **Excelink-v1.2.0-Windows.zip** 和 **SHA256SUMS.txt**。在下载目录打开 PowerShell，运行以下命令，将结果与校验文件中同名 ZIP 的值比对。
 
 ```powershell
-Get-FileHash .\Excelink-v1.1.0-Windows.zip -Algorithm SHA256
+Get-FileHash .\Excelink-v1.2.0-Windows.zip -Algorithm SHA256
 ```
 
-校验一致后完整解压。保存文档并退出 Word，运行 **Check.bat**。看到 `CHECK OK` 后运行 **Install.bat**，核对信息并输入 `Y`。从 v1.0.0 升级无需先卸载。再次运行 **Check.bat**，看到 `MATCH` 即表示插件文件与注册信息都匹配 v1.1.0。已安装 v1.1.0 的用户可直接下载新版指南，无需重装。
+校验一致后完整解压。保存文档并退出 Word，运行 **Check.bat**。看到 `CHECK OK` 后运行 **Install.bat**，核对信息并输入 `Y`。从 v1.0.0 或 v1.1.0 升级无需先卸载。再次运行 **Check.bat**，看到 `MATCH` 即表示插件文件与注册信息都匹配 v1.2.0。正式版无需独立 EXE、托盘或登录启动。在 Word 中选择升级或回退，等窗格校验完成后，保存并正常退出所有 Word，重新打开生效。下方视频和图解沿用 v1.1.0 的业务操作。
 
 ## 用示例跑一次
 
@@ -96,12 +92,12 @@ AUDIT,费用明细,B4,true
 - 读取本地 `.xlsx`、`.xlsm` 已保存的值。公式需要在 Excel 中重算并保存。旧式 `.xls` 只读，需要桌面 Excel；不能回写。只使用可信的文档、底稿与映射。
 - 回写限本机固定磁盘上的普通 `.xlsx`。`.xlsm`、公式、受保护或合并单元格、原值已变更、含数据连接、只读文件，以及 OneDrive 等同步盘或重解析路径会阻止写入。跨电脑迁移时重新检查来源路径和回写权限。
 - 监测字段只扫描主文档正文和表格，不包括页眉页脚、文本框与脚注。
-- BAT 调用可审阅的 PowerShell 脚本，仅为当前用户注册 COM 类，程序放在 `%LOCALAPPDATA%\Excelink`。安装包不带 EXE 安装器或 Microsoft DLL。脚本与插件未签名，受管理设备请先由 IT 审核。若提示策略或签名限制，保留安全设置并联系 IT。
-- 运行 **Check.bat** 前请先保存并退出 Word（包括后台实例）。检查通过后再安装，安装后可再次检查 `MATCH`。要回退，关闭 Word，用**当前版本**安装包运行 **Restore.bat**，确认后恢复该次安装前的注册值。若 Word 曾把加载项的 `LoadBehavior` 改成 `2`，仍可用同一安装包回退。程序文件和文档保留。从 v1.0.0 升级到 v1.1.0 后，Restore 回到升级前的 v1.0.0 注册；若要回到更早状态，再使用 v1.0.0 安装包的 Restore。
+- BAT 调用可审阅的 PowerShell 脚本，仅为当前用户注册 COM 类，程序放在 `%LOCALAPPDATA%\Excelink`。正式包不含 EXE 或 Microsoft DLL。脚本与插件未签名，受管理设备请先由 IT 审核。若提示策略或签名限制，保留安全设置并联系 IT。
+- 运行 **Check.bat** 前请先保存并退出 Word（包括后台实例）。检查通过后再安装，安装后可再次检查 `MATCH`。要回退，关闭 Word，用**当前版本**安装包运行 **Restore.bat**，确认后恢复该次安装前的注册值。若 Word 曾把加载项的 `LoadBehavior` 改成 `2`，仍可用同一安装包回退。程序文件和文档保留。从 v1.1.0 升级到 v1.2.0 后，Restore 会恢复 v1.1.0 注册。
 
 ## 从源码构建
 
-**[v1.1.0](https://github.com/Aiys-explore/Excelink/tree/v1.1.0) 是冻结的正式基准。后续开发与实机测试使用 `develop` 分支的 DEV 包。** [发布页](https://github.com/Aiys-explore/Excelink/releases/tag/v1.1.0) 的 Source code（ZIP 和 tar.gz）包含源码、使用指南、截图和演示动图。Windows 安装包和完整演示视频可在同一页面单独下载。
+[正式版 v1.2.0 源码](https://github.com/Aiys-explore/Excelink/tree/v1.2.0) · [冻结的 v1.1.0](https://github.com/Aiys-explore/Excelink/tree/v1.1.0)。后续开发与测试使用 develop 分支 DEV 包。
 
 安装 Visual Studio Build Tools 的 MSBuild 和 .NET Framework 4.8 开发工具，准备 Office 与 Extensibility 互操作程序集。用 Windows PowerShell 在源码根目录运行以下命令。非默认安装位置可通过参数指定。
 
@@ -111,9 +107,9 @@ AUDIT,费用明细,B4,true
 .\Build.ps1 -OfficePath 'D:\Interop\office.dll' -ExtensibilityPath 'D:\Interop\extensibility.dll'
 ```
 
-默认版本来自 `src/Excelink.csproj` 的 `ExcelinkVersion`。可在上述命令后加 `-Version 1.2.2` 显式指定开发版本。脚本会校验 DLL 的程序集、文件和产品版本，再生成对应版本的安装脚本与 ZIP。
+DEV 默认版本来自 `src/Excelink.csproj` 的 `ExcelinkVersion`。可在上述命令后加 `-Version 1.2.2` 显式指定开发版本。脚本会校验 DLL 的程序集、文件和产品版本，再生成对应版本的安装脚本与 ZIP。
 
-默认输出 `dist/Dev/v<版本>-<摘要>/ExcelinkDev-v<版本>-Windows.zip`。同一构建再次打包会使用新的子目录。解压后依次运行 `Check-Dev.bat`、`Install-Dev.bat` 和 `Start-Dev.bat`。开发包不含正式版安装或回退入口。正式版发布构建须显式传入 `-Channel Release`，输出到 `dist/Release/`，不会更新 GitHub 或本机安装。
+默认输出 `dist/Dev/v<版本>-<摘要>/ExcelinkDev-v<版本>-Windows.zip`。同一构建再次打包会使用新的子目录。解压后依次运行 `Check-Dev.bat`、`Install-Dev.bat` 和 `Start-Dev.bat`。开发包不含正式版安装或回退入口。正式版发布构建须显式传入 `-Channel Release -Version 1.2.0`，输出到 `dist/Release/`，不会更新 GitHub 或本机安装。
 
 单元测试可在不启动 Word 和 Excel 的情况下运行。
 

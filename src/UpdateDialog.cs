@@ -15,6 +15,9 @@ namespace Excelink.Word
         private readonly Button rollback = new Button { Text = "回退", AutoSize = true };
         private readonly string previous = UpdateClient.RollbackVersion();
         private bool applying;
+#elif EXCELINK_RELEASE
+        private readonly Button rollback = new Button { Text = "回退", AutoSize = true };
+        private readonly string previous = UpdateClient.RollbackVersion();
 #endif
 
         internal UpdateDialog()
@@ -42,7 +45,7 @@ namespace Excelink.Word
             body.Controls.Add(auto);
             body.Controls.Add(new Label { Dock = DockStyle.Fill, Text =
 #if EXCELINK_RELEASE
-                "正式通道 · 使用独立更新器确认下载，退出所有 Word 后安装。"
+                "正式通道 · 选择升级或回退后，请保存并退出所有 Word。"
 #elif UPDATE_TOOL
                 "DEV 通道 · 确认下载后，退出测试 Word 即可安装。"
 #else
@@ -66,7 +69,23 @@ namespace Excelink.Word
                 }
             };
 #else
-            actions.Controls.AddRange(new Control[] { check, close });
+            actions.Controls.Add(check);
+#if EXCELINK_RELEASE
+            if (previous != null)
+            {
+                rollback.Text = "回退 " + previous;
+                actions.Controls.Add(rollback);
+                rollback.Click += delegate {
+                    if (MessageBox.Show(this,"保存并退出所有 Word 后回退到 " + previous +
+                        "？文档不会随版本回退。", Text, MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+                    if (ReleaseSession.Access(Version.Parse(previous),false,true) == ReleaseSession.Stage.Rollback)
+                        Close();
+                    else MessageBox.Show(this,"未能提交回退，请检查安装及上次更新结果。", Text);
+                };
+            }
+#endif
+            actions.Controls.Add(close);
 #endif
             body.Controls.Add(actions);
             Controls.Add(body);
@@ -104,14 +123,20 @@ namespace Excelink.Word
             auto.Enabled = !busy && !UpdateClient.Finished;
             check.Enabled = auto.Enabled && auto.Checked;
             message.Text = !auto.Checked && !busy && !UpdateClient.Finished ?
-                "已关闭联网检查，仍可通过独立更新器离线回退。" : UpdateClient.Status;
+                "已关闭联网检查，有上版记录时可离线回退。" : UpdateClient.Status;
 #if UPDATE_TOOL
             install.Enabled = check.Enabled && UpdateClient.Available != null;
             rollback.Enabled = auto.Enabled && previous != null;
             if (!busy) applying = false;
 #else
 #if EXCELINK_RELEASE
-            message.Text += "\n升级或回退请双击安装包内的 " + UpdateClient.Feed.Product + ".Update.exe。";
+            var stage = ReleaseSession.Access();
+            bool ready = stage == ReleaseSession.Stage.Ready || stage == ReleaseSession.Stage.Failed;
+            rollback.Enabled = ready && !busy;
+            if (!ready && stage != ReleaseSession.Stage.Missing) auto.Enabled = check.Enabled = false;
+            message.Text += stage == ReleaseSession.Stage.Missing ?
+                "\n更新不可用，请用完整正式安装包。" :
+                ready ? "\n请等窗格提示可以退出，再关闭所有 Word。" : "\n已提交操作，可在窗格中取消。";
 #else
             bool manual = DevUpdateSession.Access() == DevUpdateSession.Stage.Missing;
             message.Text += manual ? "\n一键升级不可用，请用完整新包的 Start-Dev.bat 重开。" :
@@ -134,7 +159,7 @@ namespace Excelink.Word
             var button = new Button { Text = "版本更新", Dock = DockStyle.Fill, Margin = Padding.Empty };
             row.Controls.Add(title,0,0);
             row.Controls.Add(button,1,0);
-#if !EXCELINK_RELEASE && !UPDATE_TOOL
+#if !UPDATE_TOOL
             var upgrade = new DevUpgradeBar(height);
             row.RowCount = 2;
             row.RowStyles.Add(new RowStyle(SizeType.Absolute, height.Height));
@@ -146,7 +171,7 @@ namespace Excelink.Word
             Action refresh = () => {
                 UpdateClient.Check(true);
                 var target = UpdateClient.Available;
-#if !EXCELINK_RELEASE && !UPDATE_TOOL
+#if !UPDATE_TOOL
                 upgrade.RefreshOffer(target);
 #else
                 string text = target != null ? "新版本 " + target : "版本更新";

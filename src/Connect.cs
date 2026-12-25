@@ -46,6 +46,9 @@ namespace Excelink.Word
                 catch (Exception e) { SetStatus(e.Message); }
             };
             _devActive = DevSession.MarkActive();
+#if EXCELINK_RELEASE
+            ReleaseSession.Start();
+#endif
 #if !EXCELINK_RELEASE
             _devPane = new DevPane(application);
 #endif
@@ -67,6 +70,9 @@ namespace Excelink.Word
             DropPane();
             _taskPaneFactory = null;
             _wordApplication = null;
+#if EXCELINK_RELEASE
+            ReleaseSession.Stop(removeMode == ext_DisconnectMode.ext_dm_HostShutdown);
+#endif
         }
 
         public void OnAddInsUpdate(ref Array custom)

@@ -40,6 +40,19 @@ function Test-ExcelinkPresent($rows,$wanted){
     $code=$rows | Where-Object { $_.Name -eq 'CodeBase' } | Select-Object -First 1
     return $null -ne $code -and $null -ne $code.Value
 }
+function Save-PreviousVersion {
+    $files=@($before | Where-Object Name -eq 'CodeBase' | ForEach-Object {$_.Value})
+    if($files.Count -ne 2 -or !$files[0] -or $files[0] -ne $files[1] -or ![IO.File]::Exists($files[0])){return}
+    $old=$files[0]
+    if(!$old.StartsWith($root+'\',[StringComparison]::OrdinalIgnoreCase)){return}
+    $id=[Reflection.AssemblyName]::GetAssemblyName($old)
+    $v=$id.Version.ToString(3)
+    $digest=Get-WordFileDigest $old
+    if($id.Name -cne 'Excelink' -or [version]$v -ge [version]$version -or
+        $old -ne (Join-Path $root ('v'+$v+'-'+$digest.Substring(0,12)+'\Excelink.dll'))){return}
+    $record=Join-Path $dest 'previous.txt'
+    [IO.File]::WriteAllText($record,"$v $digest",[Text.Encoding]::ASCII)
+}
 function Invoke-WordSetup {
     Test-DotNet48
     $view=Get-WordView
@@ -54,6 +67,9 @@ function Invoke-WordSetup {
     Write-Host "安装目录  $dest"
     Write-Host "安装包内 DLL 校验通过。检查 $($plan.Count) 个注册键、$($before.Count) 个值，与 v$version 不同的值有 $($delta.Count) 个。"
     foreach($path in $plan.Keys){Write-Host "HKCU\$path"}
+    foreach($file in @($dll,$backup,(Join-Path $dest 'previous.txt'))){
+        if([IO.File]::Exists($file) -and ((Get-Item -LiteralPath $file -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw "目标为重解析点，已停止。 $file"}
+    }
     foreach($folder in @($root,$dest)){
         if([IO.Directory]::Exists($folder) -and ((Get-Item -LiteralPath $folder).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw "目标为重解析点，已停止。 $folder"}
     }
@@ -98,6 +114,11 @@ function Invoke-WordSetup {
         Write-Host '将还原本 BAT 上次安装前的注册值。安装前不存在的值会移除，文件和文档保留。'
     } else {
         if($complete -and $delta.Count -eq 0){Write-Host '已安装同版，无需重复注册。';return}
+        foreach($entry in $before){
+            if($entry.Name -eq 'Assembly' -and $entry.Value -match '^Excelink, Version=([0-9.]+),'){
+                if([version]$Matches[1] -gt [version]$assemblyVersion){throw '已安装更高版本，请在 Word 版本更新中回退。'}
+            }
+        }
         Write-Host "将为当前用户安装并注册 Excelink v$version。旧版程序保留。注册快照  $backup"
         if(Test-ExcelinkPresent $before $wanted){Write-Host '检测到已有 Excelink 注册，将升级程序路径和版本。'}
     }
@@ -112,8 +133,12 @@ function Invoke-WordSetup {
         }
         Test-WordFiles $dest
         if($delta.Count -eq 0){Write-Host 'DLL 文件已补全，原注册不变。';return}
-        if([IO.File]::Exists($backup)){[IO.File]::Copy($backup,$backup+'.'+[Guid]::NewGuid().ToString('N'),$false)}
-        $before | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath $backup -Encoding UTF8
+        Save-PreviousVersion
+        $sameDll=@($before | Where-Object { $_.Name -eq 'CodeBase' -and $_.Value -eq $dll }).Count -eq 2
+        if(!$sameDll -or ![IO.File]::Exists($backup)){
+            if([IO.File]::Exists($backup)){[IO.File]::Copy($backup,$backup+'.'+[Guid]::NewGuid().ToString('N'),$false)}
+            $before | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath $backup -Encoding UTF8
+        }
     }
     $changed=[Collections.Generic.List[int]]::new()
     try{
@@ -132,7 +157,13 @@ function Invoke-WordSetup {
     if($restore){Write-Host '已还原注册。请重新打开 Word。'}
     else{Write-Host '已安装，请打开 Word，检查 Excelink 选项卡。'}
 }
-try {Invoke-WordSetup}
+$setup=[Threading.Mutex]::new($false,'Local\Excelink.Setup')
+$held=$false
+try {
+    try{$held=$setup.WaitOne(0)}catch [Threading.AbandonedMutexException]{$held=$true}
+    if(!$held){throw '安装器忙，请稍后重试。'}
+    Invoke-WordSetup
+}
 catch {Write-Host ('ERROR  '+$_.Exception.Message) -ForegroundColor Red;exit 1}
-finally {if($null -ne $hk){$hk.Dispose()}}
+finally {if($held){$setup.ReleaseMutex()};$setup.Dispose();if($null -ne $hk){$hk.Dispose()}}
 exit 0

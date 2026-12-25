@@ -140,8 +140,8 @@ namespace Excelink.Word
         // release that appeared between the click and the worker's fresh request.
         internal UpdateRelease CheckRequested(Version current, Version requested)
         {
-            if (!dev || requested == null || requested <= current)
-                throw new InvalidDataException("开发版更新目标无效。");
+            if (requested == null || requested <= current)
+                throw new InvalidDataException("更新目标无效。");
             var release = Check(current);
             if (VersionOf(release) != requested)
                 throw new InvalidDataException("可用版本已变化，请重新检查更新。");

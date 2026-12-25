@@ -54,10 +54,29 @@ public sealed class UpdateFeedTests
         else Assert.Throws<InvalidDataException>(() => Check());
     }
 
-    [Fact] public void NoPaneRequestsOnStableChannel()
+    [Theory]
+    [InlineData("v1.2.0",false,false,true)]
+    [InlineData("dev-v1.2.0",true,false,false)]
+    [InlineData("v1.2.0",false,true,false)]
+    [InlineData("v1.2.0",true,false,false)]
+    [InlineData("v1.2.1",false,false,false)]
+    [InlineData("v1.1.9",false,false,false)]
+    public void StablePaneRequiresExactPublicRelease(string tag,bool preview,bool draft,bool ok)
+    {
+        var data = JsonSerializer.SerializeToUtf8Bytes(new {
+            tag_name=tag, prerelease=preview, draft, assets=new string[0]
+        });
+        var feed = new UpdateFeed(false,(url,n) => { Assert.EndsWith("/releases/latest",url); return data; });
+        UpdateRelease Check() => feed.CheckRequested(Current,new Version(1,2,0));
+        if (ok) Assert.Equal(tag,Check().Tag);
+        else Assert.Throws<InvalidDataException>(() => Check());
+    }
+
+    [Fact] public void StablePaneRejectsDowngradeBeforeNetwork()
     {
         var feed = new UpdateFeed(false,(url,n) => throw new Exception("Unexpected request"));
-        Assert.Throws<InvalidDataException>(() => feed.CheckRequested(Current,new Version(1,2,1)));
+        Assert.Throws<InvalidDataException>(() => feed.CheckRequested(Current,Current));
+        Assert.Throws<InvalidDataException>(() => feed.CheckRequested(Current,null));
     }
 
     [Fact] public void LatestDevByVersionOnly()

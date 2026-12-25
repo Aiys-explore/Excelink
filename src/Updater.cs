@@ -9,10 +9,14 @@ using Microsoft.Win32;
 
 namespace Excelink.Word
 {
-    // Standalone program started by the user or the DEV launcher. Only switch the two
-    // already-owned COM classes. Never execute anything from a download.
+    // Reuse identity checks and transactional COM registration in both channels.
     internal static class Updater
     {
+#if UPDATE_TOOL
+        private const int SetupTimeout = 5000;
+#else
+        private const int SetupTimeout = 100;
+#endif
         private static RegistryView view;
         private static readonly string[] Classes = { ComIdentity.ConnectClsid, ComIdentity.TaskPaneClsid };
         private static string Key(string id) => @"Software\Classes\CLSID\{" + id + @"}\InprocServer32";
@@ -23,6 +27,7 @@ namespace Excelink.Word
         internal static string CurrentFile { get; private set; }
         private static string currentHash;
 
+#if UPDATE_TOOL
         [STAThread]
         private static void Main(string[] args)
         {
@@ -52,6 +57,7 @@ namespace Excelink.Word
             catch (Exception e) { MessageBox.Show(e.Message, ComIdentity.Title + " · 更新器"); }
         }
 
+#endif
         internal static void ReadInstallation()
         {
             foreach (var arch in new[] { RegistryView.Registry64, RegistryView.Registry32 })
@@ -72,7 +78,12 @@ namespace Excelink.Word
                 Validate(file,v,currentHash);
                 view = arch;
                 CurrentFile = file;
+#if UPDATE_TOOL
                 UpdateClient.Current = v;
+#else
+                if (v != UpdateClient.Current || !String.Equals(typeof(Updater).Assembly.Location, file, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("安装已变化，请重启 Word。");
+#endif
                 AssertRegistration(hk);
                 return;
             }
@@ -100,13 +111,22 @@ namespace Excelink.Word
         private static bool Running()
         {
 #if EXCELINK_RELEASE
-            int session = Process.GetCurrentProcess().SessionId;
-            bool found = false;
-            foreach (var process in Process.GetProcessesByName("WINWORD"))
-                using (process)
-                    try { if (process.SessionId == session) found = true; }
-                    catch (InvalidOperationException) { }
-            return found;
+            using (var self = Process.GetCurrentProcess())
+            {
+                bool found = false;
+                foreach (var process in Process.GetProcessesByName("WINWORD"))
+                    using (process)
+                        try
+                        {
+                            if (process.Id == self.Id || process.SessionId != self.SessionId) continue;
+#if !UPDATE_TOOL
+                            if (ReleaseSession.Closing(process.Id)) continue;
+#endif
+                            found = true;
+                        }
+                        catch (InvalidOperationException) { }
+                return found;
+            }
 #else
             if (EventWaitHandle.TryOpenExisting(@"Local\ExcelinkDev.Active", out var active))
             {
@@ -118,13 +138,54 @@ namespace Excelink.Word
 #endif
         }
 
+        private static void StageFile(Version target, string hash, byte[] data)
+        {
+            string dest = Installed(target,hash);
+            bool back = data == null;
+            if (!back)
+            {
+                string dir = Path.GetDirectoryName(dest);
+                UpdateClient.CheckPath(dir);
+                Directory.CreateDirectory(dir);
+                UpdateClient.CheckPath(dest);
+                if (!File.Exists(dest))
+                {
+                    string temp = Path.Combine(dir, Guid.NewGuid().ToString("N") + ".dll");
+                    try
+                    {
+                        File.WriteAllBytes(temp,data);
+                        Validate(temp,target,hash);
+                        File.Move(temp,dest);
+                    }
+                    finally { if (File.Exists(temp)) File.Delete(temp); }
+                }
+            }
+            Validate(dest,target,hash);
+        }
+
+#if EXCELINK_RELEASE && !UPDATE_TOOL
+        internal static void PrepareSwitch(Version target, string hash, byte[] data)
+        {
+            ReadInstallation();
+            StageFile(target,hash,data);
+        }
+
+        internal static void CommitSwitch(Version target, string hash, bool back)
+        {
+            ReadInstallation();
+            if (back && (!UpdateClient.Previous(out var v,out var digest) || v != target.ToString() || digest != hash))
+                throw new InvalidDataException("回退记录已改变。");
+            if (Running()) return;
+#else
         internal static void Apply(string number, string hash, byte[] data)
         {
             var target = Version.Parse(number);
             bool back = data == null;
+#endif
             if (back ? target >= UpdateClient.Current : target <= UpdateClient.Current)
                 throw new InvalidDataException("更新方向或版本不符。");
             var dest = Installed(target,hash);
+#if UPDATE_TOOL
             UpdateClient.Status = "已校验。请保存并关闭对应 Word 窗口，保留此更新器。";
             var until = DateTime.UtcNow.AddHours(24);
             while (Running())
@@ -133,9 +194,10 @@ namespace Excelink.Word
                 if (UpdateClient.Cancel) throw new InvalidDataException("操作已取消。");
                 Thread.Sleep(400);
             }
+#endif
             using (var mutex = new Mutex(false, @"Local\" + Product + ".Setup"))
             {
-                try { if (!mutex.WaitOne(5000)) throw new InvalidDataException("安装器正在使用，请稍后再试。"); }
+                try { if (!mutex.WaitOne(SetupTimeout)) throw new InvalidDataException("安装器正在使用，请稍后再试。"); }
                 catch (AbandonedMutexException) { }
                 try
                 {
@@ -144,25 +206,11 @@ namespace Excelink.Word
                         UpdateClient.Prepare();
                         AssertRegistration(hk);
                         Validate(CurrentFile,UpdateClient.Current,currentHash);
-                        if (!back)
-                        {
-                            string dir = Path.GetDirectoryName(dest);
-                            UpdateClient.CheckPath(dir);
-                            Directory.CreateDirectory(dir);
-                            UpdateClient.CheckPath(dest);
-                            if (!File.Exists(dest))
-                            {
-                                string temp = Path.Combine(dir, Guid.NewGuid().ToString("N") + ".tmp");
-                                try
-                                {
-                                    File.WriteAllBytes(temp,data);
-                                    Validate(temp,target,hash);
-                                    File.Move(temp,dest);
-                                }
-                                finally { if (File.Exists(temp)) File.Delete(temp); }
-                            }
-                        }
+#if UPDATE_TOOL
+                        StageFile(target,hash,data);
+#else
                         Validate(dest,target,hash);
+#endif
                         if (!back)
                         {
                             string record = Path.Combine(Path.GetDirectoryName(dest),"previous.txt");
