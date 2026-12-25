@@ -43,8 +43,10 @@ namespace Excelink.Word
             body.Controls.Add(new Label { Dock = DockStyle.Fill, Text =
 #if EXCELINK_RELEASE
                 "正式通道 · 使用独立更新器确认下载，退出所有 Word 后安装。"
+#elif UPDATE_TOOL
+                "DEV 通道 · 确认下载后，退出测试 Word 即可安装。"
 #else
-                "DEV 通道 · 使用独立更新器确认下载，退出测试 Word 后安装。"
+                "DEV 通道 · 在窗格点升级，退出测试 Word 后自动安装。"
 #endif
                 + "\n不上传文档、底稿或文件路径。" });
             body.Controls.Add(message);
@@ -108,7 +110,13 @@ namespace Excelink.Word
             rollback.Enabled = auto.Enabled && previous != null;
             if (!busy) applying = false;
 #else
+#if EXCELINK_RELEASE
             message.Text += "\n升级或回退请双击安装包内的 " + UpdateClient.Feed.Product + ".Update.exe。";
+#else
+            bool manual = DevUpdateSession.Access() == DevUpdateSession.Stage.Missing;
+            message.Text += manual ? "\n一键升级不可用，请用完整新包的 Start-Dev.bat 重开。" :
+                "\n如需回退，请打开原包的 ExcelinkDev.Update.exe。";
+#endif
 #endif
         }
 
@@ -118,7 +126,7 @@ namespace Excelink.Word
             base.Dispose(disposing);
         }
 
-        internal static Control Header(Label title)
+        internal static Control Header(Label title, RowStyle height)
         {
             var row = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
             row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
@@ -126,13 +134,24 @@ namespace Excelink.Word
             var button = new Button { Text = "版本更新", Dock = DockStyle.Fill, Margin = Padding.Empty };
             row.Controls.Add(title,0,0);
             row.Controls.Add(button,1,0);
-            var poll = new Timer { Interval = 900 };
+#if !EXCELINK_RELEASE && !UPDATE_TOOL
+            var upgrade = new DevUpgradeBar(height);
+            row.RowCount = 2;
+            row.RowStyles.Add(new RowStyle(SizeType.Absolute, height.Height));
+            row.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            row.Controls.Add(upgrade,0,1);
+            row.SetColumnSpan(upgrade,2);
+#endif
+            var poll = new Timer { Interval = 600 };
             Action refresh = () => {
                 UpdateClient.Check(true);
                 var target = UpdateClient.Available;
-                string text = target != null ? "新版本 " + target :
-                    "版本更新";
+#if !EXCELINK_RELEASE && !UPDATE_TOOL
+                upgrade.RefreshOffer(target);
+#else
+                string text = target != null ? "新版本 " + target : "版本更新";
                 if (text != button.Text) button.Text = text;
+#endif
             };
             button.Click += delegate { using (var dlg = new UpdateDialog()) dlg.ShowDialog(button); refresh(); };
             poll.Tick += delegate { refresh(); };

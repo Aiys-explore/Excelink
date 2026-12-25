@@ -9,7 +9,7 @@ using Microsoft.Win32;
 
 namespace Excelink.Word
 {
-    // Standalone interactive program, never launched by Word. Only switch the two
+    // Standalone program started by the user or the DEV launcher. Only switch the two
     // already-owned COM classes. Never execute anything from a download.
     internal static class Updater
     {
@@ -24,8 +24,19 @@ namespace Excelink.Word
         private static string currentHash;
 
         [STAThread]
-        private static void Main()
+        private static void Main(string[] args)
         {
+            if (args.Length != 0)
+            {
+#if !EXCELINK_RELEASE
+                if (args.Length == 2 && args[0] == "--session" && int.TryParse(args[1], out int pid) && pid > 0)
+                {
+                    try { DevUpdateSession.Watch(pid); }
+                    catch (Exception) { /* Launcher checks readiness. Never block Word on a worker dialog. */ }
+                }
+#endif
+                return;
+            }
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             try
@@ -41,7 +52,7 @@ namespace Excelink.Word
             catch (Exception e) { MessageBox.Show(e.Message, ComIdentity.Title + " · 更新器"); }
         }
 
-        private static void ReadInstallation()
+        internal static void ReadInstallation()
         {
             foreach (var arch in new[] { RegistryView.Registry64, RegistryView.Registry32 })
             using (var hk = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, arch))

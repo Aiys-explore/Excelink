@@ -7,6 +7,8 @@ $root=Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Excelink
 $workspaces=Join-Path $root 'Workspaces'
 $dest=Join-Path $root 'v@VERSION@-@SHORT@'
 $dll=Join-Path $dest 'ExcelinkDev.dll'
+$worker=Join-Path $dest 'ExcelinkDev.Update.exe'
+$workerSource=Join-Path $PSScriptRoot 'ExcelinkDev.Update.exe'
 $source=Join-Path $PSScriptRoot 'bin\ExcelinkDev.dll'
 $progid='ExcelinkDev.Word.Connect'
 $addin="Software\Microsoft\Office\Word\Addins\$progid"
@@ -137,6 +139,18 @@ function Start-DevWord {
         Assert-DevActive -Expected $true
         # Keep this new Word instance hidden until its DEV pane is isolated.
         if(!$ready.WaitOne(8000)){throw '无法确认测试窗口仅显示 DEV 窗格。为避免误操作，已停止启动。'}
+        # Start the local package's verified updater outside Office. The worker
+        # accepts a version request only for this newly created Word PID.
+        $workerReady=$null
+        try{
+            Assert-DevPath $worker
+            if((Get-WordFileDigest $worker) -ne '@UPDATER_HASH@'){throw '开发包更新器校验失败。'}
+            $workerReady=[Threading.EventWaitHandle]::new($false,'ManualReset',"Local\ExcelinkDev.Update.v1.$processId.Ready")
+            Start-Process -FilePath $worker -ArgumentList '--session',"$processId" -WorkingDirectory $dest -WindowStyle Hidden -ErrorAction Stop
+            if(!$workerReady.WaitOne(4000)){throw '未收到更新器启动信号。'}
+        }catch{
+            Write-Warning "本次无法一键升级，仍可正常使用 DEV。$($_.Exception.Message)"
+        }finally{if($workerReady){$workerReady.Dispose()}}
         $app.Visible=$true
         Write-Host "DEV READY  PID=$processId  $session"
     }finally{
@@ -166,7 +180,15 @@ function Invoke-DevSetup {
         $online=[IO.File]::Exists((Join-Path $parent 'previous.txt')) -and [IO.File]::Exists($dll)
     }
     Write-Host "Excelink DEV @VERSION@  $view  $Mode"
+    if($Mode -in 'Check','Install'){
+        Assert-DevPath $worker
+        if((Get-WordFileDigest $workerSource) -ne '@UPDATER_HASH@'){throw '开发包更新器校验失败。'}
+        if([IO.File]::Exists($worker) -and (Get-WordFileDigest $worker) -ne '@UPDATER_HASH@'){
+            throw 'DEV 安装目录中的更新器与安装包不符。'
+        }
+    }
     if($Mode -eq 'Check'){
+        if(($installed -eq $dll -or $online) -and ![IO.File]::Exists($worker)){throw '缺少本机更新器，请用原安装包修复。'}
         if($installed -eq $dll){Write-Host 'DEV MATCH'}
         elseif($online){Write-Host "DEV ONLINE  $installed"}
         elseif($installed){Write-Host "已安装其他开发版。$installed"}
@@ -184,7 +206,7 @@ function Invoke-DevSetup {
     if($remove -and !$installed){Write-Host 'DEV 未安装。';return}
     if($remove -and !$online -and $installed -ne $dll){throw '请使用当前开发版安装包卸载。'}
     if(!$remove -and $online){throw '已在线升级，请在版本更新中回退，勿用旧安装包覆盖。'}
-    if(!$remove -and $installed -eq $dll){Write-Host 'DEV MATCH';return}
+    if(!$remove -and $installed -eq $dll -and [IO.File]::Exists($worker)){Write-Host 'DEV MATCH';return}
     Assert-DevActive -Expected $false
     if($installed){
         try{[IO.File]::Open($installed,'Open','Read','None').Dispose()}
@@ -195,10 +217,19 @@ function Invoke-DevSetup {
     Assert-DevActive -Expected $false
     if(!$remove){
         [void][IO.Directory]::CreateDirectory($dest)
+        # Source may be a cloud placeholder. Only execute a verified local copy.
+        if(![IO.File]::Exists($worker)){[IO.File]::Copy($workerSource,$worker,$false)}
+        Assert-DevPath $worker
+        if((Get-WordFileDigest $worker) -ne '@UPDATER_HASH@'){throw '本机更新器验证失败。'}
+        if($installed -eq $dll){Write-Host 'DEV REPAIRED';return}
         if(![IO.File]::Exists($dll)){[IO.File]::Copy($source,$dll,$false)}
         if((Get-WordFileDigest $dll) -ne '@HASH@'){throw 'DEV 安装文件验证失败。'}
     }
+    if($remove){Assert-DevPath $worker}
     Set-DevState $rows $remove
+    if($remove -and [IO.File]::Exists($worker) -and (Get-WordFileDigest $worker) -eq '@UPDATER_HASH@'){
+        [IO.File]::Delete($worker)
+    }
     if($remove){Remove-EmptyRegistrationKeys $plan @($progid,'ExcelinkDev.Word.TaskPane')}
     if($installed){
         [IO.File]::Delete($installed)
@@ -208,6 +239,18 @@ function Invoke-DevSetup {
     if($remove){Write-Host 'DEV UNINSTALLED'}else{Write-Host 'DEV INSTALLED'}
 }
 
+# If Word closed while downloading, wait outside the setup lock so the
+# updater can commit before we resolve the installed DLL for a new session.
+if($Mode -eq 'Start'){
+    Assert-DevActive -Expected $false
+    $pending=$null
+    $deadline=[DateTime]::UtcNow.AddSeconds(60)
+    while([Threading.EventWaitHandle]::TryOpenExisting('Local\ExcelinkDev.PaneUpdate',[ref]$pending)){
+        $pending.Dispose()
+        if([DateTime]::UtcNow -ge $deadline){throw 'DEV 更新尚未完成，请稍后再启动。'}
+        Start-Sleep -Milliseconds 250
+    }
+}
 $mutex=[Threading.Mutex]::new($false,'Local\ExcelinkDev.Setup')
 $acquired=$false
 try{

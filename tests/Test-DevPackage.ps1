@@ -35,6 +35,9 @@ $assembly=[Reflection.Assembly]::Load($bytes)
 if (!$assembly.GetType('Excelink.Word.DevPane')){throw 'Missing DEV pane isolation'}
 $updater=[Reflection.AssemblyName]::GetAssemblyName((Join-Path $Package 'ExcelinkDev.Update.exe'))
 if($updater.Name -cne 'ExcelinkDev.Update' -or $updater.Version -ne $assembly.GetName().Version){throw 'DEV updater identity mismatch'}
+$toolHash=(Get-FileHash -LiteralPath (Join-Path $Package 'ExcelinkDev.Update.exe') -Algorithm SHA256).Hash
+if (!$setup.Contains('$worker=Join-Path $dest ') -or !$setup.Contains('[IO.File]::Copy($workerSource,$worker,$false)')){throw 'DEV must use its installed local updater'}
+if (!$setup.Contains($toolHash) -or !$setup.Contains('--session') -or !$assembly.GetType('Excelink.Word.DevUpgradeBar')){throw 'Missing DEV session or updater digest'}
 if($assembly.GetType('Excelink.Word.Updater')){throw 'The updater must not run inside Word'}
 if($assembly.GetName().Name -cne 'ExcelinkDev'){throw 'Wrong assembly'}
 foreach($class in 'Connect','TaskPaneControl'){

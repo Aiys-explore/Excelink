@@ -136,6 +136,18 @@ namespace Excelink.Word
             }
         }
 
+        // The pane may have displayed a cached version. Never substitute a newer
+        // release that appeared between the click and the worker's fresh request.
+        internal UpdateRelease CheckRequested(Version current, Version requested)
+        {
+            if (!dev || requested == null || requested <= current)
+                throw new InvalidDataException("开发版更新目标无效。");
+            var release = Check(current);
+            if (VersionOf(release) != requested)
+                throw new InvalidDataException("可用版本已变化，请重新检查更新。");
+            return release;
+        }
+
         private byte[] Get(UpdateRelease release, string name, int limit)
         {
             var assets = release.Assets.Where(a => a.Name == name).ToArray();

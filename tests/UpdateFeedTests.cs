@@ -36,6 +36,30 @@ public sealed class UpdateFeedTests
         Assert.EndsWith("/releases/latest",feed.Endpoint);
     }
 
+    [Theory]
+    [InlineData("dev-v1.2.1", "1.2.1", true)]
+    [InlineData("dev-v1.2.2", "1.2.1", false)]
+    [InlineData("dev-v1.2.1", "1.2.2", false)]
+    [InlineData("dev-v1.2.0", "1.2.0", false)]
+    [InlineData("v1.2.1", "1.2.1", false)]
+    [InlineData("dev-v1.1.9", "1.1.9", false)]
+    public void PaneAcceptsOnlyTheDisplayedUpgrade(string tag,string requested,bool ok)
+    {
+        var data = JsonSerializer.SerializeToUtf8Bytes(new[] {
+            new { tag_name=tag, prerelease=true, draft=false, assets=new string[0] }
+        });
+        var feed = new UpdateFeed(true,(url,n) => { Assert.StartsWith("https://api.github.com/",url); return data; });
+        UpdateRelease Check() => feed.CheckRequested(new Version(1,2,0),Version.Parse(requested));
+        if (ok) Assert.Equal(tag,Check().Tag);
+        else Assert.Throws<InvalidDataException>(() => Check());
+    }
+
+    [Fact] public void NoPaneRequestsOnStableChannel()
+    {
+        var feed = new UpdateFeed(false,(url,n) => throw new Exception("Unexpected request"));
+        Assert.Throws<InvalidDataException>(() => feed.CheckRequested(Current,new Version(1,2,1)));
+    }
+
     [Fact] public void LatestDevByVersionOnly()
     {
         var data = JsonSerializer.SerializeToUtf8Bytes(new[] {

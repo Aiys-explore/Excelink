@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <PropertyGroup>
-    <ExcelinkVersion Condition="'$(ExcelinkVersion)' == ''">1.2.0</ExcelinkVersion>
+    <ExcelinkVersion Condition="'$(ExcelinkVersion)' == ''">1.2.2</ExcelinkVersion>
     <OutputType>WinExe</OutputType>
     <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
     <ExcelinkChannel Condition="'$(ExcelinkChannel)' == ''">Dev</ExcelinkChannel>
@@ -13,6 +13,8 @@
     <PlatformTarget>AnyCPU</PlatformTarget>
     <LangVersion>latest</LangVersion>
     <Optimize>true</Optimize>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
     <Deterministic>true</Deterministic>
     <OutputPath>bin\$(ExcelinkChannel)\</OutputPath>
     <IntermediateOutputPath>obj\Updater\$(ExcelinkChannel)\</IntermediateOutputPath>
@@ -28,6 +30,7 @@
     <Reference Include="System.Runtime.Serialization" />
     <Compile Include="ComContracts.cs" />
     <Compile Include="UpdateFeed.cs" />
+    <Compile Include="DevUpdateSession.cs" />
     <Compile Include="UpdateClient.cs" />
     <Compile Include="UpdateDialog.cs" />
     <Compile Include="Updater.cs" />

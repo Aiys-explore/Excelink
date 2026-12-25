@@ -8,7 +8,7 @@
     <AssemblyName>ExcelinkDev</AssemblyName>
     <AssemblyName Condition="'$(ExcelinkChannel)' == 'Release'">Excelink</AssemblyName>
     <DefineConstants Condition="'$(ExcelinkChannel)' == 'Release'">$(DefineConstants);EXCELINK_RELEASE</DefineConstants>
-    <ExcelinkVersion Condition="'$(ExcelinkVersion)' == ''">1.2.0</ExcelinkVersion>
+    <ExcelinkVersion Condition="'$(ExcelinkVersion)' == ''">1.2.2</ExcelinkVersion>
     <PlatformTarget>AnyCPU</PlatformTarget>
     <Deterministic>true</Deterministic>
     <Optimize>true</Optimize>
@@ -46,6 +46,8 @@
     <Compile Include="DevSession.cs" />
     <Compile Include="DevPane.cs" />
     <Compile Include="UpdateFeed.cs" />
+    <Compile Include="DevUpdateSession.cs" />
+    <Compile Include="DevUpgradeBar.cs" />
     <Compile Include="UpdateClient.cs" />
     <Compile Include="UpdateDialog.cs" />
     <Compile Include="Connect.cs" />

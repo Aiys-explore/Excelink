@@ -1,6 +1,6 @@
 # Excelink
 
-[联网检查、独立更新器与离线回退](docs/Updates.md) · 仅适用于新构建。冻结版 v1.1.0 保持不变。
+[DEV 一键升级与离线回退](docs/Updates.md) · 从完整的 DEV 1.2.2 包启动，窗格出现新版时点一次「升级到…」，保存并退出测试 Word 后自动安装。冻结版 v1.1.0 保持不变。
 
 > **开发与实机测试**　从 `develop` 构建默认得到 **Excelink DEV**。安装后用 `Start-Dev.bat` 新开测试 Word，在左侧 **Excelink DEV** 窗格操作测试副本。[双环境安装、测试与卸载](docs/Development.md)
 >
@@ -111,7 +111,7 @@ AUDIT,费用明细,B4,true
 .\Build.ps1 -OfficePath 'D:\Interop\office.dll' -ExtensibilityPath 'D:\Interop\extensibility.dll'
 ```
 
-默认版本来自 `src/Excelink.csproj` 的 `ExcelinkVersion`。可在上述命令后加 `-Version 1.2.0` 显式指定开发版本。脚本会校验 DLL 的程序集、文件和产品版本，再生成对应版本的安装脚本与 ZIP。
+默认版本来自 `src/Excelink.csproj` 的 `ExcelinkVersion`。可在上述命令后加 `-Version 1.2.2` 显式指定开发版本。脚本会校验 DLL 的程序集、文件和产品版本，再生成对应版本的安装脚本与 ZIP。
 
 默认输出 `dist/Dev/v<版本>-<摘要>/ExcelinkDev-v<版本>-Windows.zip`。同一构建再次打包会使用新的子目录。解压后依次运行 `Check-Dev.bat`、`Install-Dev.bat` 和 `Start-Dev.bat`。开发包不含正式版安装或回退入口。正式版发布构建须显式传入 `-Channel Release`，输出到 `dist/Release/`，不会更新 GitHub 或本机安装。
 

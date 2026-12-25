@@ -58,7 +58,8 @@ Copy-Item $dll "$dir\bin"
 Copy-Item "src\bin\$Channel\$name.Update.exe" $dir
 $common=Get-Content installer\Common.ps1 -Encoding UTF8 -Raw
 if($dev){
-    $script=Get-Content installer\Dev.ps1.in -Encoding UTF8 -Raw
+    $workerHash=(Get-FileHash -LiteralPath "$dir\ExcelinkDev.Update.exe" -Algorithm SHA256).Hash
+    $script=(Get-Content installer\Dev.ps1.in -Encoding UTF8 -Raw).Replace('@UPDATER_HASH@',$workerHash)
     $batch=Get-Content installer\Dev.bat.in -Encoding ASCII -Raw
     foreach($mode in 'Check','Install','Uninstall','Start'){
         [IO.File]::WriteAllText("$dir\$mode-Dev.bat",$batch.Replace('@MODE@',$mode),[Text.Encoding]::ASCII)
