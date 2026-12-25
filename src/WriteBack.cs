@@ -5,6 +5,8 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using System.IO.Compression;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Excelink.Word
 {
@@ -99,7 +101,8 @@ namespace Excelink.Word
             File.Copy(path,stage,false);
             try{
                 if(Fingerprint(stage)!=version)throw new IOException("来源有变化。");
-                WriteCandidate(stage,m,raw);
+                if (!ConstantCellWriter.TryWrite(stage, m, old, raw))
+                    WriteCandidateWithExcel(stage, m, raw);
                 object saved=new SavedWorkbook(stage,new[]{m}).Read(m);
                 if(Stamp(saved)!=Stamp(raw))throw new InvalidDataException("候选值的类型或精度变化，已停止。");
                 CheckWritable(path);
@@ -112,11 +115,45 @@ namespace Excelink.Word
             }
             return "已回写 "+m.SheetName+"!"+m.Address+"。请更新全文档后再编辑。\n备份："+backup;
         }
-        static void WriteCandidate(string file,ExcelLinkMetadata m,object value)
+        // Keep every Excel RCW on one private STA. Word must wait for Save and Close,
+        // but never for shutdown of the now empty Excel instance.
+        static void WriteCandidateWithExcel(string file, ExcelLinkMetadata m, object value)
         {
-            dynamic app=null,books=null,wb=null,sheets=null,sheet=null,cell=null;
+            var closed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var worker = new Thread(() =>
+            {
+                dynamic app = null;
+                try
+                {
+                    app = Activator.CreateInstance(Type.GetTypeFromProgID("Excel.Application"));
+                    SaveAndCloseCandidate((object)app, file, m, value);
+                    closed.SetResult(true);
+                }
+                catch (Exception error) { closed.SetException(error); }
+                finally
+                {
+                    if ((object)app != null)
+                    {
+                        // Immediate Quit after closing an opened file can leave Excel's
+                        // message loop unresponsive for ~60 s. Give it idle time first.
+                        try { Thread.Sleep(2000); }
+                        finally
+                        {
+                            try { app.Quit(); } catch { }
+                            ReleaseCom((object)app);
+                        }
+                    }
+                }
+            }) { IsBackground = true, Name = "Excelink candidate writer" };
+            worker.SetApartmentState(ApartmentState.STA);
+            worker.Start();
+            closed.Task.GetAwaiter().GetResult();
+        }
+
+        static void SaveAndCloseCandidate(dynamic app, string file, ExcelLinkMetadata m, object value)
+        {
+            dynamic books=null,wb=null,sheets=null,sheet=null,cell=null;
             try{
-                app=Activator.CreateInstance(Type.GetTypeFromProgID("Excel.Application"));
                 app.Visible=false;
                 app.ScreenUpdating=false;
                 app.AutomationSecurity=3;
@@ -139,10 +176,8 @@ namespace Excelink.Word
                 if(!wb.Saved)throw new IOException("候选工作簿无法保存。");
             }finally{
                 ReleaseCom((object)cell);ReleaseCom((object)sheet);ReleaseCom((object)sheets);
-                if((object)wb!=null){try{wb.Close(false);}catch{}ReleaseCom((object)wb);}
-                ReleaseCom((object)books);
-                if((object)app!=null){try{app.Quit();}catch{}ReleaseCom((object)app);}
-                // All owned RCWs are released above. Never drain Word-wide finalizers on its UI thread.
+                try { if ((object)wb != null) wb.Close(false); }
+                finally { ReleaseCom((object)wb); ReleaseCom((object)books); }
             }
         }
     }

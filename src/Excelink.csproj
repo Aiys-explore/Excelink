@@ -49,6 +49,7 @@
     <Compile Include="SavedWorkbook.cs" />
     <Compile Include="MappingWorkbook.cs" />
     <Compile Include="FieldWorkflow.cs" />
+    <Compile Include="ConstantCellWriter.cs" />
     <Compile Include="WriteBack.cs" />
     <Compile Include="ExcelWordLinkService.cs" />
     <Compile Include="TaskPaneControl.cs" />

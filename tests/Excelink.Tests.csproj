@@ -19,6 +19,7 @@
     <Compile Include="..\src\MappingModels.cs" Link="Product\MappingModels.cs" />
     <Compile Include="..\src\CsvMapping.cs" Link="Product\CsvMapping.cs" />
     <Compile Include="..\src\MappingImport.cs" Link="Product\MappingImport.cs" />
+    <Compile Include="..\src\ConstantCellWriter.cs" Link="Product\ConstantCellWriter.cs" />
     <Compile Include="..\src\SavedWorkbook.cs" Link="Product\SavedWorkbook.cs" />
     <Compile Include="..\src\MappingWorkbook.cs" Link="Product\MappingWorkbook.cs" />
   </ItemGroup>
