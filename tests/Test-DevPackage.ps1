@@ -25,7 +25,14 @@ if(!$setup.Contains($hash) -or !$setup.Contains('LoadBehavior=0') -or
     $setup -match 'A74F61DC-F399|05D3806F-79B7|@HASH@|@COMMON@'){
     throw 'Invalid DEV hash, registration or defaults'
 }
+# A mixed old/new launcher and DLL must not pass the package check.
+$wait=$setup.IndexOf('$ready.WaitOne(')
+if (!$setup.Contains('Local\ExcelinkDev.Ready.$processId') -or $wait -lt 0 -or
+    $setup.IndexOf('$app.Visible=$true') -le $wait) {
+    throw 'DEV must wait for pane isolation before showing Word'
+}
 $assembly=[Reflection.Assembly]::Load($bytes)
+if (!$assembly.GetType('Excelink.Word.DevPane')){throw 'Missing DEV pane isolation'}
 if($assembly.GetName().Name -cne 'ExcelinkDev'){throw 'Wrong assembly'}
 foreach($class in 'Connect','TaskPaneControl'){
     $type=$assembly.GetType("Excelink.Word.$class",$true)

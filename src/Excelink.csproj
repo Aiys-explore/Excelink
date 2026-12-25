@@ -43,6 +43,7 @@
   <ItemGroup>
     <Compile Include="ComContracts.cs" />
     <Compile Include="DevSession.cs" />
+    <Compile Include="DevPane.cs" />
     <Compile Include="Connect.cs" />
     <Compile Include="LinkMetadata.cs" />
     <Compile Include="FieldSyntax.cs" />

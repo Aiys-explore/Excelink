@@ -23,6 +23,9 @@ namespace Excelink.Word
         private readonly Guid _events = new Guid("00020A01-0000-0000-C000-000000000046");
         private Action _changed;
         private bool _busy;
+#if !EXCELINK_RELEASE
+        private DevPane _devPane;
+#endif
         private void SchedulePane()
         {
             if (_pending==null || _busy) return;
@@ -43,6 +46,9 @@ namespace Excelink.Word
                 catch (Exception e) { SetStatus(e.Message); }
             };
             _devActive = DevSession.MarkActive();
+#if !EXCELINK_RELEASE
+            _devPane = new DevPane(application);
+#endif
             _changed = SchedulePane;
             try { ComEventsHelper.Combine(application, _events, 3, _changed); }
             catch (COMException) { /* Ribbon also binds to the active window. */ }
@@ -51,6 +57,10 @@ namespace Excelink.Word
         public void OnDisconnection(ext_DisconnectMode removeMode, ref Array custom)
         {
             if (_wordApplication == null) return;
+#if !EXCELINK_RELEASE
+            _devPane?.Dispose();
+            _devPane = null;
+#endif
             if (_devActive != null) { _devActive.Dispose(); _devActive = null; }
             if (_pending != null) { _pending.Dispose(); _pending=null; }
             try { ComEventsHelper.Remove((object)_wordApplication, _events, 3, _changed); } catch {}
@@ -161,6 +171,9 @@ namespace Excelink.Word
                 _taskPane.Visible = true;
             }
             if (requested) _taskPane.Visible = true;
+#if !EXCELINK_RELEASE
+            if (_taskPane.Visible) _devPane?.OnPaneReady(hwnd);
+#endif
             _taskPaneControl.RefreshLinks();
         }
 

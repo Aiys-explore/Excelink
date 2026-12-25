@@ -121,6 +121,7 @@ function Start-DevWord {
     $app=New-Object -ComObject Word.Application
     if($app.Visible -or $app.Documents.Count){throw 'Word 返回了已有实例，已停止。'}
     $gate=$null
+    $ready=$null
     $owned=$true
     try{
         $app.AutomationSecurity=3
@@ -129,15 +130,22 @@ function Start-DevWord {
         [void][DevWindow]::GetWindowThreadProcessId([IntPtr]$app.ActiveWindow.Hwnd,[ref]$processId)
         if(!$processId -or $existing -contains $processId){$owned=$false;throw '未取得独立的测试进程。'}
         $gate=[Threading.EventWaitHandle]::new($true,'ManualReset',"Local\ExcelinkDev.Start.$processId")
+        $ready=[Threading.EventWaitHandle]::new($false,'ManualReset',"Local\ExcelinkDev.Ready.$processId")
         $item=$app.COMAddIns.Item($progid)
         $item.Connect=$true
         if(!$item.Connect){throw 'Word 未连接 Excelink DEV，请检查加载项设置。'}
         Assert-DevActive -Expected $true
+        # Keep this new Word instance hidden until its DEV pane is isolated.
+        if(!$ready.WaitOne(8000)){throw '无法确认测试窗口仅显示 DEV 窗格。为避免误操作，已停止启动。'}
         $app.Visible=$true
         Write-Host "DEV READY  PID=$processId  $session"
     }finally{
+        if($ready){$ready.Dispose()}
         if($gate){$gate.Dispose()}
-        if($owned -and !$app.Visible){$app.Quit(0)}
+        if($owned -and !$app.Visible){
+            $discard=0 # wdDoNotSaveChanges, by reference in Windows PowerShell
+            $app.Quit([ref]$discard)
+        }
     }
 }
 
