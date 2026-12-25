@@ -124,5 +124,7 @@ namespace Excelink.Word
         internal ExcelLinkMetadata Metadata { get; set; }
         internal string CurrentValue { get; set; }
         internal int ControlIndex { get; set; }
+        internal bool Broken { get; set; }
+        internal string Error { get; set; }
     }
 }

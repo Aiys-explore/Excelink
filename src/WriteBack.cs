@@ -5,6 +5,8 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using System.IO.Compression;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Excelink.Word
 {
@@ -12,7 +14,9 @@ namespace Excelink.Word
     {
         static string Stamp(object raw)
         {
+            if(raw is DateTime) raw = ((DateTime)raw).ToOADate();
             if(raw is double) return "N"+((double)raw).ToString("R",CultureInfo.InvariantCulture);
+            if(raw is float) return "N"+((float)raw).ToString("R",CultureInfo.InvariantCulture);
             return "S"+Convert.ToString(raw,CultureInfo.InvariantCulture);
         }
         static object ParseInput(string input,ExcelLinkMetadata m)
@@ -36,9 +40,15 @@ namespace Excelink.Word
         }
         static void CheckWritable(string path)
         {
-            if(!CI.Equals(Path.GetExtension(CheckPath(path)),".xlsx")||
-               new DriveInfo(Path.GetPathRoot(path)).DriveType!=DriveType.Fixed||
-               (File.GetAttributes(path)&(FileAttributes.ReadOnly|FileAttributes.ReparsePoint))!=0)
+            path = CheckPath(path);
+            if(!CI.Equals(Path.GetExtension(path),".xlsx"))
+                throw new InvalidOperationException("回写仅支持本地可写的 .xlsx 文件。.xls 与 .xlsm 只读。");
+            FileAttributes attrs = File.GetAttributes(path);
+            if((attrs & FileAttributes.ReadOnly)!=0)
+                throw new InvalidOperationException("底稿为只读文件，无法回写。");
+            if((attrs & FileAttributes.ReparsePoint)!=0)
+                throw new InvalidOperationException("底稿位于 OneDrive 等同步盘或重解析路径。为避免覆盖冲突副本，回写只支持本机固定磁盘上的普通 .xlsx。请先复制到本地普通文件夹。");
+            if(new DriveInfo(Path.GetPathRoot(path)).DriveType!=DriveType.Fixed)
                 throw new InvalidOperationException("仅支持回写本地可写的 .xlsx 文件。");
             if(File.Exists(Path.Combine(Path.GetDirectoryName(path),"~$"+Path.GetFileName(path))))
                 throw new IOException("请先保存并关闭 Excel。");
@@ -58,10 +68,11 @@ namespace Excelink.Word
         internal string WriteExcel(ExcelLinkInfo row,string input)
         {
             Editable();
+            EnsureUsable(row);
             var m=row.Metadata;
             if(!m.Mapped||!m.Writable||string.IsNullOrEmpty(m.Baseline))
                 throw new InvalidOperationException("该字段未获回写权限。请先映射到输入单元格，并将 writable 设为 true。");
-            var fresh=GetDocumentLinks().Single(x=>x.Metadata.LinkId==m.LinkId);
+            var fresh=GetDocumentLinks().Single(x=>!x.Broken && x.Metadata.LinkId==m.LinkId);
             if(fresh.Metadata.ToStorage()!=m.ToStorage() || fresh.CurrentValue!=row.CurrentValue)
                 throw new InvalidOperationException("字段有变化，请刷新再编辑。");
             string path=m.WorkbookPath;
@@ -90,20 +101,61 @@ namespace Excelink.Word
             File.Copy(path,stage,false);
             try{
                 if(Fingerprint(stage)!=version)throw new IOException("来源有变化。");
-                WriteCandidate(stage,m,raw);
+                if (!ConstantCellWriter.TryWrite(stage, m, old, raw))
+                    WriteCandidateWithExcel(stage, m, raw);
                 object saved=new SavedWorkbook(stage,new[]{m}).Read(m);
                 if(Stamp(saved)!=Stamp(raw))throw new InvalidDataException("候选值的类型或精度变化，已停止。");
                 CheckWritable(path);
                 if(Fingerprint(path)!=version) throw new IOException("写入期间底稿有变化，请刷新。");
                 File.Replace(stage,path,backup,false);
-            }catch(Exception e){throw new IOException("未完成回写。"+e.Message+"\n候选文件："+stage,e);}
+            }catch(Exception e){
+                try { if(File.Exists(stage)) File.Delete(stage); }
+                catch { throw new IOException("未完成回写。"+e.Message+"\n候选文件："+stage, e); }
+                throw new IOException("未完成回写。"+e.Message, e);
+            }
             return "已回写 "+m.SheetName+"!"+m.Address+"。请更新全文档后再编辑。\n备份："+backup;
         }
-        static void WriteCandidate(string file,ExcelLinkMetadata m,object value)
+        // Keep every Excel RCW on one private STA. Word must wait for Save and Close,
+        // but never for shutdown of the now empty Excel instance.
+        static void WriteCandidateWithExcel(string file, ExcelLinkMetadata m, object value)
         {
-            dynamic app=null,books=null,wb=null,sheets=null,sheet=null,cell=null;
+            var closed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var worker = new Thread(() =>
+            {
+                dynamic app = null;
+                try
+                {
+                    app = Activator.CreateInstance(Type.GetTypeFromProgID("Excel.Application"));
+                    SaveAndCloseCandidate((object)app, file, m, value);
+                    closed.SetResult(true);
+                }
+                catch (Exception error) { closed.SetException(error); }
+                finally
+                {
+                    if ((object)app != null)
+                    {
+                        // Immediate Quit after closing an opened file can leave Excel's
+                        // message loop unresponsive for ~60 s. Give it idle time first.
+                        try { Thread.Sleep(2000); }
+                        finally
+                        {
+                            try { app.Quit(); } catch { }
+                            ReleaseCom((object)app);
+                        }
+                    }
+                }
+            }) { IsBackground = true, Name = "Excelink candidate writer" };
+            worker.SetApartmentState(ApartmentState.STA);
+            worker.Start();
+            closed.Task.GetAwaiter().GetResult();
+        }
+
+        static void SaveAndCloseCandidate(dynamic app, string file, ExcelLinkMetadata m, object value)
+        {
+            dynamic books=null,wb=null,sheets=null,sheet=null,cell=null;
             try{
-                app=Activator.CreateInstance(Type.GetTypeFromProgID("Excel.Application"));
+                app.Visible=false;
+                app.ScreenUpdating=false;
                 app.AutomationSecurity=3;
                 app.DisplayAlerts=false;
                 app.EnableEvents=false;
@@ -124,9 +176,8 @@ namespace Excelink.Word
                 if(!wb.Saved)throw new IOException("候选工作簿无法保存。");
             }finally{
                 ReleaseCom((object)cell);ReleaseCom((object)sheet);ReleaseCom((object)sheets);
-                if((object)wb!=null){try{wb.Close(false);}catch{}ReleaseCom((object)wb);}
-                ReleaseCom((object)books);
-                if((object)app!=null){try{app.Quit();}catch{}ReleaseCom((object)app);}
+                try { if ((object)wb != null) wb.Close(false); }
+                finally { ReleaseCom((object)wb); ReleaseCom((object)books); }
             }
         }
     }

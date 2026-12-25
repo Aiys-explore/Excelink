@@ -12,8 +12,24 @@ namespace Excelink.Word
     internal sealed partial class ExcelWordLinkService
     {
         const string DefaultBook="EXCELINK_DEFAULT_SOURCE";
-        const string FieldPattern=@"[\p{L}\p{Nd}_][\p{L}\p{Nd}_.-]{0,49}";
-        static readonly StringComparer CI=StringComparer.OrdinalIgnoreCase;
+        const string LocalFile="@doc/";
+        const string FieldPattern=FieldSyntax.Pattern;
+        static readonly StringComparer CI=FieldSyntax.Comparer;
+        static bool SimpleName(string s) { return MappingImport.SimpleName(s); }
+        static string ResolvePath(dynamic doc,string s){
+            if(string.IsNullOrEmpty(s)||!s.StartsWith(LocalFile,StringComparison.Ordinal))return s;
+            string name=s.Substring(LocalFile.Length);
+            string dir=(string)doc.Path;
+            if(!SimpleName(name)||string.IsNullOrEmpty(dir)||!Path.IsPathRooted(dir)||dir.StartsWith(@"\\"))
+                throw new InvalidDataException("请将 Word 和底稿保存至同一本地文件夹后打开。");
+            return Path.Combine(dir,name);
+        }
+        static string PackPath(dynamic doc,string s){
+            if(string.IsNullOrEmpty(s)||!SimpleName(Path.GetFileName(s)))return s;
+            string dir=(string)doc.Path;
+            return !string.IsNullOrEmpty(dir)&&CI.Equals(dir,Path.GetDirectoryName(s)) ? LocalFile+Path.GetFileName(s) : s;
+        }
+        static MappingDocument ReadXlsx(string file) { return MappingImport.ReadXlsx(file); }
         internal Func<string,bool> Confirm = message => MessageBox.Show(message,"Excelink · 请确认",
             MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
 
@@ -40,7 +56,7 @@ namespace Excelink.Word
         }
         static string CheckPath(string path)
         {
-            if(string.IsNullOrWhiteSpace(path)) throw new InvalidDataException("请先设置 Excel 来源，或在 JSON 中指定 workbook。");
+            if(string.IsNullOrWhiteSpace(path)) throw new InvalidDataException("请先设置 Excel 来源，或在映射文件中指定底稿。");
             string full=Path.GetFullPath(path);
             if(full.StartsWith(@"\\") || !new[]{".xlsx",".xlsm",".xls"}.Contains(Path.GetExtension(full),CI))
                 throw new InvalidDataException("请使用本地 Excel 文件。");
@@ -58,7 +74,7 @@ namespace Excelink.Word
         internal string SetSource(string path)
         {
             path=CheckPath(path);
-            var existing=GetDocumentLinks().Where(i=>i.Metadata.Mapped).ToList();
+            var existing=GetDocumentLinks().Where(i=>!i.Broken && i.Metadata.Mapped).ToList();
             if(existing.Select(i=>i.Metadata.WorkbookPath).Distinct(CI).Count()>1 ||
                existing.Any(i=>i.Metadata.FieldId.EndsWith(".PRIOR",StringComparison.OrdinalIgnoreCase)))
                 throw new InvalidOperationException("此文档含比较期字段或多份底稿。请用批量导入按字段名匹配，避免整体改源。");
@@ -84,7 +100,7 @@ namespace Excelink.Word
             var spots=new List<Tuple<int,int,string,string>>();
             // Find on a range crossing tables can enlarge it to whole cells. Keep Word's
             // paragraph offsets, then verify the exact text before wrapping a range.
-            var token=new Regex(@"(?<!\{)\{\{("+FieldPattern+@")\}\}(?!\})");
+            var token=FieldSyntax.Token;
             int skipped=0;
             dynamic story=doc.Content;
             string visible=((string)story.Text??"").Replace("\r\a","\r");
@@ -107,7 +123,7 @@ namespace Excelink.Word
             }
             if(!verified && candidates.Count>0)
             {
-                var counts=GetDocumentLinks().Where(x=>x.CurrentValue.StartsWith("{{")).ToLookup(x=>x.CurrentValue,StringComparer.Ordinal);
+                var counts=GetDocumentLinks().Where(x=>!x.Broken && x.CurrentValue.StartsWith("{{")).ToLookup(x=>x.CurrentValue,StringComparer.Ordinal);
                 if(candidates.Cast<Match>().GroupBy(m=>m.Value).All(g=>counts[g.Key].Count()==g.Count()))
                     return "没有新增字段。";
             }
@@ -150,7 +166,7 @@ namespace Excelink.Word
             if(!Confirm("发现 "+groups.Count+" 个字段名，共 "+spots.Count+" 处。转为 Word 内容控件？\n\n"+preview+
                 "\n\n保留原文字，导入映射后再从 Excel 取值。"+extra)) return "已取消，原文未变。";
             if(!object.ReferenceEquals((object)doc,(object)Editable())) throw new InvalidOperationException("活动文档已切换，请重试。");
-            var existing=GetDocumentLinks().Where(x=>x.Metadata.Mapped).ToLookup(x=>x.Metadata.FieldId,CI);
+            var existing=GetDocumentLinks().Where(x=>!x.Broken && x.Metadata.Mapped).ToLookup(x=>x.Metadata.FieldId,CI);
             dynamic undo=_wordApplication.UndoRecord;
             undo.StartCustomRecord("监测字段");
             try
@@ -159,7 +175,7 @@ namespace Excelink.Word
                 {
                     dynamic range=doc.Range(spot.Item1,spot.Item2);
                     if((string)range.Text!=spot.Item4) throw new InvalidOperationException("原文有变化，请撤销并重新监测。");
-                    var m=new ExcelLinkMetadata{ FieldId=spot.Item3, WordLocation="正文" };
+                    var m=new ExcelLinkMetadata{ FieldId=spot.Item3, WordLocation=LocateKind(range) };
                     var same=existing[spot.Item3].Select(x=>x.Metadata).ToList();
                     if(same.Count>0 && same.All(x=>SameCell(x,same[0])))
                     {
@@ -179,47 +195,18 @@ namespace Excelink.Word
         {
             return CI.Equals(a.WorkbookPath,b.WorkbookPath)&&CI.Equals(a.SheetName,b.SheetName)&&CI.Equals(a.Address,b.Address);
         }
-        static string Address(string input)
+        static string Address(string input) { return FieldSyntax.Address(input); }
+        static MappingDocument ReadCsv(string file) { return CsvMapping.Read(file); }
+        static string LocateKind(dynamic range)
         {
-            var match=Regex.Match((input??"").Trim().ToUpperInvariant(),@"^\$?([A-Z]{1,3})\$?([1-9][0-9]{0,6})$");
-            if(!match.Success || int.Parse(match.Groups[2].Value)>1048576 ||
-                match.Groups[1].Value.Aggregate(0,(n,c)=>26*n+c-'A'+1)>16384)
-                throw new InvalidDataException("不是有效的单个 A1 地址："+input);
-            return match.Groups[1].Value+match.Groups[2].Value;
+            try { if ((bool)range.Information[12]) return "表格"; }
+            catch { }
+            return "正文";
         }
-        static MappingDocument ReadCsv(string file)
+        static void EnsureUsable(ExcelLinkInfo row)
         {
-            var rows=new List<MappingField>();
-            int line=0,columns=0;
-            foreach(string row in File.ReadLines(file,new UTF8Encoding(false,true)))
-            {
-                line++;
-                if(string.IsNullOrWhiteSpace(row))continue;
-                var parts=new List<string>();
-                var value=new StringBuilder();bool quoted=false;
-                for(int i=0;i<row.Length;i++)
-                {
-                    char c=row[i];
-                    if(c=='"'){
-                        if(quoted && i+1<row.Length && row[i+1]=='"'){value.Append('"');i++;}
-                        else quoted=!quoted;
-                    } else if(c==',' && !quoted){parts.Add(value.ToString().Trim());value.Clear();}
-                    else value.Append(c);
-                }
-                parts.Add(value.ToString().Trim());
-                if(quoted||parts.Count<3||parts.Count>4)throw new InvalidDataException("CSV 第 "+line+" 行格式错误。");
-                if(line==1){
-                    columns=parts.Count;
-                    if(!Regex.IsMatch(string.Join(",",parts),@"^id,sheet,cell(,writable)?$",RegexOptions.IgnoreCase))
-                        throw new InvalidDataException("CSV 表头请使用 id,sheet,cell,writable");
-                    continue;
-                }
-                if(parts.Count!=columns)throw new InvalidDataException("CSV 列数与表头不一致，行 "+line);
-                string flag=parts.Count==4?parts[3].ToLowerInvariant():"";
-                if(!new[]{"","true","false","1","0"}.Contains(flag))throw new InvalidDataException("第 "+line+" 行 writable 请填 true 或 false。");
-                rows.Add(new MappingField{id=parts[0],sheet=parts[1],cell=parts[2],writable=flag=="true"||flag=="1"});
-            }
-            return new MappingDocument{fields=rows};
+            if (row == null) throw new InvalidOperationException("请选中一个字段。");
+            if (row.Broken) throw new InvalidOperationException("该字段链接已损坏，已跳过。"+ (row.Error ?? ""));
         }
         static void VerifyMappings(string path,List<ExcelLinkInfo> links)
         {
@@ -230,7 +217,7 @@ namespace Excelink.Word
                     try {
                         var raw=source.Read(m);
                         m.Baseline=m.Writable?Stamp(raw):"";
-                        l.CurrentValue=FormatValue(raw,m);
+                        l.CurrentValue=source.Display(raw,m);
                     }
                     catch(Exception ex){throw new InvalidDataException(m.FieldId+" · "+m.SheetName+"!"+m.Address+" "+ex.Message);}
                 }
@@ -239,9 +226,9 @@ namespace Excelink.Word
         internal string ImportFields(string file)
         {
             dynamic doc=Editable();
-            var links=GetDocumentLinks();
+            var links=GetDocumentLinks().Where(x=>!x.Broken).ToList();
             if(links.Count==0)throw new InvalidOperationException("请先在 Word 输入 {{字段名}} 并点击监测字段。");
-            bool excel=CI.Equals(Path.GetExtension(file),".xlsx");
+            bool excel=FieldSyntax.IsMappingWorkbook(file);
             MappingDocument map=excel?ReadXlsx(file):CI.Equals(Path.GetExtension(file),".csv")?ReadCsv(file):ReadMapping(file);
             if(excel && map.fields.Count==0)return "尚未填写映射。请在 Mapping 的 B、C 列填入工作表和单元格，保存后再导入。";
             if(map==null || map.fields==null || map.fields.Count==0)throw new InvalidDataException("缺少字段映射。");
@@ -264,7 +251,7 @@ namespace Excelink.Word
             var byId=new Dictionary<string,MappingField>(CI);
             foreach(var f in map.fields)
             {
-                if(f==null || !Regex.IsMatch(f.id??"","^"+FieldPattern+"$") || string.IsNullOrWhiteSpace(f.sheet))
+                if(f==null || !FieldSyntax.IsFieldId(f.id) || string.IsNullOrWhiteSpace(f.sheet))
                     throw new InvalidDataException("映射的 id 或 sheet 无效。");
                 if(byId.ContainsKey(f.id))throw new InvalidDataException("重复的字段名 "+f.id+"，未导入。");
                 f.cell=Address(f.cell);
@@ -294,7 +281,6 @@ namespace Excelink.Word
             if(matched.Count==0)throw new InvalidDataException("没有同名字段，未更改 Word。请检查映射的 id。");
             var unused=byId.Keys.Except(links.Select(x=>x.Metadata.FieldId),CI).ToList();
             var missing=links.Where(x=>!x.Metadata.Mapped).Select(x=>x.Metadata.FieldId).Distinct(CI).ToList();
-            if(excel && unused.Count>0)throw new InvalidDataException("下列已填字段在 Word 中不存在，请核对文件或字段名："+string.Join("、",unused.Take(8)));
             string summary="匹配 "+matched.Count+" 处，改源 "+changes+" 处，允许申请回写 "+matched.Count(x=>x.Metadata.Writable)+" 处。";
             string rest="待映射 "+missing.Count+" 个字段名，文件中未使用 "+unused.Count+" 个。";
             if(!Confirm("从以下底稿读取已保存的值并更新 Word？\n"+path+"\n"+summary+"\n"+rest+
@@ -314,14 +300,15 @@ namespace Excelink.Word
                 foreach(var l in matched){
                     dynamic control=ControlFor(l);
                     SaveMetadata(doc,l.Metadata);
-                    if((string)control.Range.Text!=l.CurrentValue)control.Range.Text=l.CurrentValue;
+                    SetControlText(control,l.CurrentValue);
                 }
-                if(!excel || string.IsNullOrEmpty(SelectionPath())) StorePath(path);
+                StorePath(path);
             }finally{undo.EndCustomRecord();}
             return summary+"\n"+rest+(missing.Count==0?"":"\n待映射："+string.Join(", ",missing.Take(3))+(missing.Count>3?" 等":""))+(unused.Count==0?"":"\n未使用："+string.Join(", ",unused));
         }
         dynamic ControlFor(ExcelLinkInfo row)
         {
+            EnsureUsable(row);
             dynamic control=GetWordItem(CurrentDocument().ContentControls,row.ControlIndex);
             if((string)control.Tag!=TagPrefix+row.Metadata.LinkId && "LEGACY|"+(string)control.Tag!=row.Metadata.LinkId)
                 throw new InvalidOperationException("字段位置已变化，请重新监测。");
@@ -331,6 +318,7 @@ namespace Excelink.Word
         internal string UpdateWord(ExcelLinkInfo row,string input)
         {
             Editable();
+            EnsureUsable(row);
             var m=row.Metadata;
             var rows=GetDocumentLinks().Where(x=>CI.Equals(x.Metadata.FieldId,m.FieldId)&&
                 (m.FieldId!="LEGACY"||x.ControlIndex==row.ControlIndex)).ToList();
@@ -340,7 +328,7 @@ namespace Excelink.Word
             if(rows.Count>1&&!Confirm("仅更新 Word 中的 "+m.FieldId+" 共 "+rows.Count+" 处？\n新值 "+input+"\n不会写入 Excel。"))return "已取消。";
             dynamic undo=_wordApplication.UndoRecord;
             undo.StartCustomRecord("更新 Word 字段");
-            try{foreach(var l in rows){dynamic cc=ControlFor(l);cc.Range.Text=FormatValue(raw,l.Metadata);}}
+            try{foreach(var l in rows){dynamic cc=ControlFor(l);SetControlText(cc,FormatValue(raw,l.Metadata));}}
             finally {undo.EndCustomRecord();}
             return "已更新 Word "+rows.Count+" 处。Excel 未改动。下次全文刷新将采用底稿值。";
         }

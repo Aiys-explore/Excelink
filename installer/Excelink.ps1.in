@@ -1,19 +1,25 @@
-﻿# Excelink 1.0.0. User scope only. Windows PowerShell 5.1. No downloads.
+﻿# Excelink @VERSION@. User scope only. Windows PowerShell 5.1. No downloads.
 # Check is the default. Install and Restore need an explicit Y at the console.
 [CmdletBinding()]
 param([ValidateSet('Check','Install','Restore')][string]$Mode='Check')
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
+$version='@VERSION@'
+$assemblyVersion='@ASSEMBLYVERSION@'
 $hashes=[ordered]@{'Excelink.dll'='@HASH@'}
 $source=Join-Path $PSScriptRoot 'bin'
 $root=Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Excelink'
-$dest=Join-Path $root 'v1.0.0-@SHORT@'
+$dest=Join-Path $root ('v'+$version+'-@SHORT@')
 $dll=Join-Path $dest 'Excelink.dll'
 $progid='Excelink.Word.'
 $addin='Software\Microsoft\Office\Word\Addins\'+$progid+'Connect'
 $plan=[ordered]@{}
 $hk=$null
 
+function Test-DotNet48 {
+    $key=Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full' -ErrorAction SilentlyContinue
+    if(!$key -or [int]$key.Release -lt 528040){throw '需要 .NET Framework 4.8。请先安装后再运行。'}
+}
 function Get-WordView {
     foreach($v in 'Registry64','Registry32'){
         if($v -eq 'Registry64' -and ![Environment]::Is64BitOperatingSystem){continue}
@@ -26,12 +32,20 @@ function Get-WordView {
         if($cmd -notmatch '^\s*"?(.+?\\WINWORD\.EXE)(?:"|\s|$)'){continue}
         $file=$Matches[1]
         if(![IO.File]::Exists($file)){continue}
-        $br=[IO.BinaryReader]::new([IO.File]::Open($file,'Open','Read','ReadWrite'))
+        $fs=[IO.File]::Open($file,'Open','Read','ReadWrite')
         try {
-            $br.BaseStream.Position=60
-            $br.BaseStream.Position=$br.ReadInt32()+4
-            $machine=$br.ReadUInt16()
-        } finally {$br.Dispose()}
+            if($fs.Length -lt 64){throw "Word 可执行文件过短，无法识别架构。 $file"}
+            $br=[IO.BinaryReader]::new($fs)
+            try {
+                if($br.ReadUInt16() -ne 0x5A4D){throw "Word 可执行文件不是有效的 PE 文件。 $file"}
+                $fs.Position=60
+                $pe=$br.ReadInt32()
+                if($pe -lt 64 -or ($pe+6) -gt $fs.Length){throw "Word 可执行文件 PE 头无效。 $file"}
+                $fs.Position=$pe
+                if($br.ReadUInt32() -ne 0x00004550){throw "Word 可执行文件 PE 签名无效。 $file"}
+                $machine=$br.ReadUInt16()
+            } finally {$br.Dispose()}
+        } finally {$fs.Dispose()}
         Write-Host "Word  $file"
         if($machine -eq 0x8664){return 'Registry64'}
         if($machine -eq 0x14c){return 'Registry32'}
@@ -46,10 +60,16 @@ function Add-WordClass($clsid,$suffix,$type){
     $plan[$key+'\ProgID']=[ordered]@{''=$id}
     $plan[$key+'\InprocServer32']=[ordered]@{
         ''='mscoree.dll'; ThreadingModel='Both'
-        Assembly='Excelink, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null'
+        Assembly=('Excelink, Version='+$assemblyVersion+', Culture=neutral, PublicKeyToken=null')
         Class=$type; RuntimeVersion='v4.0.30319'; CodeBase=$dll
     }
     $plan['Software\Classes\'+$id+'\CLSID']=[ordered]@{''=$clsid}
+}
+function Test-ExcelinkAssembly($value){
+    return $value -is [string] -and $value -match '^Excelink, Version=\d+\.\d+\.\d+\.\d+, Culture=neutral, PublicKeyToken=null$'
+}
+function Test-ExcelinkCodeBase($value){
+    return $value -is [string] -and $value -match '^[A-Za-z]:\\.*\\Excelink\\.+\\Excelink\.dll$'
 }
 function Get-WordFileDigest($file){
     $alg=[Security.Cryptography.SHA256]::Create()
@@ -80,8 +100,11 @@ function Get-WordState {
                     }
                 }
                 $wanted=$plan[$path][$name]
-                if($null -ne $value -and $value -ne $wanted -and $name -notin 'CodeBase','Description','LoadBehavior','CommandLineSafe'){
-                    throw "已有其他组件占用注册项。$path  $name"
+                if($null -ne $value -and $value -ne $wanted){
+                    $allowed=$name -in 'CodeBase','Description','LoadBehavior','CommandLineSafe'
+                    if($name -eq 'Assembly' -and (Test-ExcelinkAssembly $value)){$allowed=$true}
+                    if($name -eq 'CodeBase' -and ((Test-ExcelinkCodeBase $value) -or $value -eq $wanted)){$allowed=$true}
+                    if(-not $allowed){throw "已有其他组件占用注册项。$path  $name"}
                 }
                 [pscustomobject]@{Path=$path;Name=$name;Value=$value}
             }
@@ -100,10 +123,25 @@ function Set-WordValue($row,$value){
 }
 function Test-WordClosed {
     $sid=[Diagnostics.Process]::GetCurrentProcess().SessionId
-    $open=Get-Process -Name WINWORD -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $sid -and $_.MainWindowHandle -ne 0 }
-    if($open){throw '请保存并关闭 Word 窗口后再运行。脚本不会关闭窗口。'}
+    $open=@(Get-Process -Name WINWORD -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $sid })
+    if($open.Count -gt 0){throw '请保存并关闭所有 Word 进程后再运行，包括后台或隐藏窗口。脚本不会关闭窗口。'}
+}
+function Test-ExcelinkPresent($rows,$wanted){
+    for($i=0;$i -lt $rows.Count;$i++){
+        $name=$rows[$i].Name
+        $value=$rows[$i].Value
+        if($null -eq $value){continue}
+        if($name -eq 'LoadBehavior'){continue}
+        if($name -eq 'Assembly' -and (Test-ExcelinkAssembly $value)){continue}
+        if($name -eq 'CodeBase' -and ((Test-ExcelinkCodeBase $value) -or $value -eq $wanted[$i])){continue}
+        if($name -in 'Description','CommandLineSafe','FriendlyName'){continue}
+        if(![object]::Equals($value,$wanted[$i])){return $false}
+    }
+    $code=$rows | Where-Object { $_.Name -eq 'CodeBase' } | Select-Object -First 1
+    return $null -ne $code -and $null -ne $code.Value
 }
 function Invoke-WordSetup {
+    Test-DotNet48
     $view=Get-WordView
     $script:hk=[Microsoft.Win32.RegistryKey]::OpenBaseKey('CurrentUser',$view)
     Add-WordClass '{A74F61DC-F399-4E89-8A51-6A8C0BBCB78F}' 'Connect' 'Excelink.Word.Connect'
@@ -112,11 +150,11 @@ function Invoke-WordSetup {
     Test-WordFiles $source
     $before=@(Get-WordState)
     $wanted=@(foreach($row in $before){$plan[$row.Path][$row.Name]})
-    $backup=Join-Path $root "before-bat-v1.0.0-$view.json"
+    $backup=Join-Path $root "before-bat-v$version-$view.json"
     $delta=@(foreach($i in 0..($before.Count-1)){if(![object]::Equals($wanted[$i],$before[$i].Value)){$i}})
-    Write-Host "Excelink v1.0.0   $Mode   $view   HKCU"
+    Write-Host "Excelink v$version   $Mode   $view   HKCU"
     Write-Host "安装目录  $dest"
-    Write-Host "安装包内 DLL 校验通过。检查 $($plan.Count) 个注册键、$($before.Count) 个值，与 v1.0.0 不同的值有 $($delta.Count) 个。"
+    Write-Host "安装包内 DLL 校验通过。检查 $($plan.Count) 个注册键、$($before.Count) 个值，与 v$version 不同的值有 $($delta.Count) 个。"
     foreach($path in $plan.Keys){Write-Host "HKCU\$path"}
     foreach($folder in @($root,$dest)){
         if([IO.Directory]::Exists($folder) -and ((Get-Item -LiteralPath $folder).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw "目标为重解析点，已停止。 $folder"}
@@ -128,14 +166,16 @@ function Invoke-WordSetup {
         if((Get-WordFileDigest $item) -ne $hashes[$n]){throw "目标目录存在不同版本的同名文件，已停止。 $item"}
     }
     if($Mode -eq 'Check'){
-        if($complete -and $delta.Count -eq 0){Write-Host 'MATCH  已安装的 DLL 与当前用户注册均匹配 v1.0.0。'}
+        Test-WordClosed
+        if($complete -and $delta.Count -eq 0){Write-Host "MATCH  已安装的 DLL 与当前用户注册均匹配 v$version。"}
+        elseif(Test-ExcelinkPresent $before $wanted){Write-Host '已检测到 Excelink 注册，可运行 Install.bat 升级到当前安装包。'}
         Write-Host 'CHECK OK  此检查未写入文件或注册表。'
         return
     }
     $restore=$Mode -eq 'Restore'
     if($restore){
         if(![IO.File]::Exists($backup)){throw '未找到由本 BAT 安装版创建的安装前快照。没有更改。'}
-        if($delta.Count -ne 0){throw '当前注册状态与 v1.0.0 不一致，请交由 IT 核对。'}
+        if(-not (Test-ExcelinkPresent $before $wanted) -and $delta.Count -ne 0){throw '当前注册状态不是可识别的 Excelink 安装，请交由 IT 核对。'}
         $old=Get-Content -LiteralPath $backup -Raw -Encoding UTF8 | ConvertFrom-Json
         if($old.Count -ne $before.Count){throw '快照条目数不匹配。'}
         for($i=0;$i -lt $old.Count;$i++){
@@ -150,7 +190,9 @@ function Invoke-WordSetup {
                 elseif($r.Name -eq 'CodeBase'){
                     if($v -notmatch '^[A-Za-z]:\\.*\\Excelink\.dll$' -or ![IO.File]::Exists($v)){throw '旧版本 DLL 缺失或路径异常，已停止。'}
                     Write-Host "旧版路径  $v"
-                } elseif($r.Name -ne 'Description' -and $v -ne $wanted[$i]){throw '快照包含非预期注册值。'}
+                } elseif($r.Name -eq 'Assembly'){
+                    if(-not (Test-ExcelinkAssembly $v) -and $v -ne $wanted[$i]){throw '快照包含非预期程序集名称。'}
+                } elseif($r.Name -ne 'Description' -and $r.Name -ne 'LoadBehavior' -and $v -ne $wanted[$i]){throw '快照包含非预期注册值。'}
             }
             $wanted[$i]=$v
         }
@@ -158,7 +200,8 @@ function Invoke-WordSetup {
         Write-Host '将还原本 BAT 上次安装前的注册值。安装前不存在的值会移除，文件和文档保留。'
     } else {
         if($complete -and $delta.Count -eq 0){Write-Host '已安装同版，无需重复注册。';return}
-        Write-Host "将为当前用户安装并注册 Excelink v1.0.0。旧版程序保留。注册快照  $backup"
+        Write-Host "将为当前用户安装并注册 Excelink v$version。旧版程序保留。注册快照  $backup"
+        if(Test-ExcelinkPresent $before $wanted){Write-Host '检测到已有 Excelink 注册，将升级程序路径和版本。'}
     }
     Test-WordClosed
     if((Read-Host '输入 Y 并回车确认，其余输入取消') -ne 'Y'){Write-Host '已取消。';return}
