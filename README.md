@@ -8,6 +8,10 @@
 
 [下载 Excelink v1.2.0 Windows 安装包](https://github.com/Aiys-explore/Excelink/releases/download/v1.2.0/Excelink-v1.2.0-Windows.zip)
 
+**第一次准备报告和映射表？** [复制两段通用 AI 提示词](docs/AI-Prompts.md) · [下载提示词 PDF](docs/Excelink-Prompts.pdf)
+
+第一段帮你整理 Word 字段，第二段生成只读 Excel 映射草稿。请先用示例练习，逐项核对来源。提示词由你手动复制给获准使用的 AI，插件不接入模型。
+
 [v1.1.0 业务操作图解 PDF](docs/Excelink-Guide.pdf) · [可编辑 DOCX](docs/Excelink-Guide.docx) · [实机演示](#演示视频) · [发布说明](https://github.com/Aiys-explore/Excelink/releases/tag/v1.2.0) · [SHA-256 校验文件](https://github.com/Aiys-explore/Excelink/releases/download/v1.2.0/SHA256SUMS.txt)
 
 ![Excelink 在 Word 中的功能区、正文标记与字段窗格](docs/images/word-ribbon.png)
